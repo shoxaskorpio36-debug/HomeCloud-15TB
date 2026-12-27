@@ -27,6 +27,9 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name homecloud15tb .
 
+      - name: Set Android app display name
+        run: sed -i 's/android:label="homecloud15tb"/android:label="Home Cloud"/' android/app/src/main/AndroidManifest.xml
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -36,7 +39,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: HomeCloud15TB-Android-APK
+          name: Home-Cloud-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
