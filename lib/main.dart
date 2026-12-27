@@ -9,7 +9,7 @@ class HomeCloudApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'HomeCloud 15TB',
+      title: 'Home Cloud',
       theme: ThemeData(
         brightness: Brightness.dark,
         colorScheme: ColorScheme.fromSeed(
@@ -163,7 +163,7 @@ class SettingsPage extends StatelessWidget {
       const TextField(obscureText: true, decoration: InputDecoration(labelText: 'Пароль', border: OutlineInputBorder())),
       const SizedBox(height: 16),
       const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined), title: Text('Защищённое подключение'), subtitle: Text('Будет настроено на следующем этапе')),
-      const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline), title: Text('HomeCloud 15TB'), subtitle: Text('Предварительная версия 0.1')),
+      const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline), title: Text('Home Cloud'), subtitle: Text('Предварительная версия 0.1')),
     ],
   );
 }
