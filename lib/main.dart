@@ -606,12 +606,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
             ),
           ]))
         else if (loading && entries.isEmpty)
-          const _NeonPanel(child: Padding(
+          _NeonPanel(child: const Padding(
             padding: EdgeInsets.all(18),
             child: Column(children: [
               CircularProgressIndicator(color: _cyan),
               SizedBox(height: 13),
-              Text(_tr(context, 'Получаем список файлов…', 'Loading files…'), style: const TextStyle(color: _muted)),
+              Text('Получаем список файлов…', style: TextStyle(color: _muted)),
             ]),
           ))
         else if (entries.isEmpty)
