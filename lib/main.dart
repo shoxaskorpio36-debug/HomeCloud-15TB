@@ -44,8 +44,7 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
   }
 
   Future<void> _setLocale(String language) async {
-    final locale = Locale(language);
-    setState(() => _locale = locale);
+    setState(() => _locale = Locale(language));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('app_language', language);
   }
@@ -145,18 +144,18 @@ class _HomeShellState extends State<HomeShell> {
       FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
       SimplePage(title: _tr(context, 'Загрузка', 'Transfers'), icon: Icons.cloud_upload_outlined, message: _tr(context, 'Очередь передач пока пуста.', 'The transfer queue is currently empty.')),
-      SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }),
+      SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
     return Scaffold(
       body: SafeArea(child: pages[index]),
       bottomNavigationBar: NavigationBar(
         height: 72, selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Главная'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Файлы'),
-          NavigationDestination(icon: Icon(Icons.photo_outlined), selectedIcon: Icon(Icons.photo_rounded), label: 'Фото'),
-          NavigationDestination(icon: Icon(Icons.cloud_upload_outlined), selectedIcon: Icon(Icons.cloud_upload_rounded), label: 'Загрузка'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings_rounded), label: 'Настройки'),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: _tr(context, 'Главная', 'Home')),
+          NavigationDestination(icon: const Icon(Icons.folder_outlined), selectedIcon: const Icon(Icons.folder_rounded), label: _tr(context, 'Файлы', 'Files')),
+          NavigationDestination(icon: const Icon(Icons.photo_outlined), selectedIcon: const Icon(Icons.photo_rounded), label: _tr(context, 'Фото', 'Photos')),
+          NavigationDestination(icon: const Icon(Icons.cloud_upload_outlined), selectedIcon: const Icon(Icons.cloud_upload_rounded), label: _tr(context, 'Загрузка', 'Transfers')),
+          NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings_rounded), label: _tr(context, 'Настройки', 'Settings')),
         ],
       ),
     );
@@ -518,7 +517,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
-  String get _directoryLabel => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
+  String _directoryLabel(BuildContext context) => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
   void _openFolder(RemoteFileEntry entry) {
     if (entry.isDirectory) _loadDirectory(directory: entry.path);
   }
@@ -539,7 +538,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         Row(children: [
           const Icon(Icons.folder_special_rounded, color: _cyan, size: 30),
           const SizedBox(width: 11),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_tr(context, 'Файловый менеджер', 'File manager'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             Text(_tr(context, 'БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', 'SECURE STORAGE ACCESS'), style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
           ])),
@@ -578,7 +577,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
               const SizedBox(width: 5),
               const Icon(Icons.folder_open_rounded, color: _cyan, size: 18),
               const SizedBox(width: 8),
-              Expanded(child: Text(_directoryLabel, maxLines: 2,
+              Expanded(child: Text(_directoryLabel(context), maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white70, fontSize: 12))),
             ]),
@@ -680,14 +679,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
         _InfoPill(icon: Icons.download_done_rounded,
           text: _tr(context, 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.', 'To download a file, tap the arrow beside it. Files on the network drive are never modified.')),
         const SizedBox(height: 10),
-        const _FileActionCard(icon: Icons.upload_rounded, label: _tr(context, 'Добавить файл', 'Add file'), tint: _purple),
+        _FileActionCard(icon: Icons.upload_rounded, label: _tr(context, 'Добавить файл', 'Add file'), tint: _purple),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF101A2A), borderRadius: BorderRadius.circular(16),
             border: Border.all(color: _purple.withValues(alpha: .35))),
-          child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.shield_rounded, color: _purple, size: 22),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.shield_rounded, color: _purple, size: 22),
             SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_tr(context, 'Защита оригиналов', 'Originals protection'), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -788,7 +787,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
     body: Form(key: formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
       Text(_tr(context, 'Протокол', 'Protocol'), style: const TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      DropdownButtonFormField<StorageProtocol>(initialValue: protocol, decoration: const InputDecoration(labelText: _tr(context, 'Протокол', 'Protocol')), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
+      DropdownButtonFormField<StorageProtocol>(initialValue: protocol, decoration: InputDecoration(labelText: _tr(context, 'Протокол', 'Protocol')), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
       const SizedBox(height: 14),
       _field(name, _tr(context, 'Название подключения', 'Connection name')), _field(host, _tr(context, 'Адрес сервера / IP', 'Server address / IP'), hint: 'e.g. 192.168.31.1'),
       _field(port, _tr(context, 'Порт', 'Port'), keyboard: TextInputType.number),
@@ -797,11 +796,11 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
       _field(username, _tr(context, 'Имя пользователя', 'Username'), required: false),
       if (protocol == StorageProtocol.sftp) ...[
         const SizedBox(height: 14),
-        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: _tr(context, 'SHA256 fingerprint сервера', 'Server SHA256 fingerprint'), hintText: 'SHA256:…'), autocorrect: false, enableSuggestions: false),
+        TextFormField(controller: hostFingerprint, decoration: InputDecoration(labelText: _tr(context, 'SHA256 fingerprint сервера', 'Server SHA256 fingerprint'), hintText: 'SHA256:…'), autocorrect: false, enableSuggestions: false),
         const SizedBox(height: 8),
         Text(_tr(context, 'Сверьте отпечаток ключа SFTP независимо с администратором или самим сервером. Не принимайте неизвестный ключ автоматически.', 'Verify the SFTP host key fingerprint independently with the administrator or server. Never trust an unknown key automatically.'), style: const TextStyle(color: Colors.orangeAccent, height: 1.45)),
       ],
-      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: _tr(context, 'Пароль (используется для проверки)', 'Password (used for connection test)'))),
+      TextField(controller: password, obscureText: true, decoration: InputDecoration(labelText: _tr(context, 'Пароль (используется для проверки)', 'Password (used for connection test)'))),
       const SizedBox(height: 14),
       OutlinedButton.icon(
         onPressed: testing ? null : () async {
