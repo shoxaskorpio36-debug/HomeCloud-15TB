@@ -17,7 +17,7 @@ dependencies:
   file_picker: ^13.6.3
   workmanager: ^0.10.11
   connectivity_plus: ^7.3.2
-  flutter_local_notifications: ^23.2.0
+  flutter_local_notifications: ^22.3.3
   crypto: ^3.0.6
   path_provider: ^2.1.5
   sqflite: ^2.4.2
