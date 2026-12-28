@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 
 const _bg = Color(0xFF030912);
@@ -8,6 +9,7 @@ const _panel = Color(0xFF071727);
 const _cyan = Color(0xFF00D9F5);
 const _purple = Color(0xFFB44BFF);
 const _muted = Color(0xFF9CB3C8);
+String _credentialKey(StorageProfile p) => 'hc_password_${p.protocol.name}_${p.host}_${p.port}_${p.share}_${p.username}';
 
 void main() => runApp(const HomeCloudApp());
 
@@ -123,9 +125,51 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   final StorageProfile? profile;
   const HomePage({super.key, this.profile});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+class _HomePageState extends State<HomePage> {
+  static const _secure = FlutterSecureStorage();
+  StorageCapacity? capacity;
+  bool loadingCapacity = false;
+  String? capacityError;
+  StorageProfile? get profile => widget.profile;
+
+  @override
+  void initState() { super.initState(); _refreshCapacity(); }
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile != widget.profile) _refreshCapacity();
+  }
+  Future<void> _refreshCapacity() async {
+    final p = profile;
+    if (p == null) { if (mounted) setState(() { capacity = null; capacityError = null; }); return; }
+    setState(() { loadingCapacity = true; capacityError = null; });
+    try {
+      final key = _credentialKey(p);
+      final password = await _secure.read(key: key);
+      if (password == null) throw StateError('Пароль не сохранён. Удалите профиль и добавьте подключение заново.');
+      final result = await CloudStorageService().getCapacity(CloudConnection(
+        protocol: CloudProtocol.values.byName(p.protocol.name),
+        host: p.host, port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+        username: p.username, password: password, path: p.share,
+        expectedHostFingerprint: p.hostFingerprint,
+      )).timeout(const Duration(seconds: 25));
+      if (mounted) setState(() { capacity = result; capacityError = null; });
+    } catch (e) {
+      if (mounted) setState(() { capacity = null; capacityError = e.toString().replaceFirst('Bad state: ', ''); });
+    } finally { if (mounted) setState(() => loadingCapacity = false); }
+  }
+  String _formatBytes(int bytes) {
+    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ'];
+    double value = bytes.toDouble(); int unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+    return '${value.toStringAsFixed(unit >= 3 ? 2 : 0)} ${units[unit]}';
+  }
   @override
   Widget build(BuildContext context) {
     final connectedProfile = profile;
@@ -173,7 +217,28 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 5),
               Text('${connectedProfile.protocol.label}  •  ${connectedProfile.host}:${connectedProfile.port}', style: const TextStyle(color: _muted)),
               const SizedBox(height: 14),
-              const _InfoPill(icon: Icons.sync_problem_rounded, text: 'Соединение ещё не проверено — объём диска пока неизвестен'),
+              if (capacity != null) ...[
+                Text(_formatBytes(capacity!.totalBytes), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _cyan)),
+                const Text('ФАКТИЧЕСКАЯ ЁМКОСТЬ', style: TextStyle(color: _muted, letterSpacing: 1.1, fontSize: 10)),
+                const SizedBox(height: 12),
+                ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
+                  minHeight: 11,
+                  value: capacity!.totalBytes == 0 ? 0 : (capacity!.usedBytes / capacity!.totalBytes).clamp(0.0, 1.0),
+                  backgroundColor: Colors.white10, valueColor: const AlwaysStoppedAnimation<Color>(_purple),
+                )),
+                const SizedBox(height: 9),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('Занято: ${_formatBytes(capacity!.usedBytes)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text('Свободно: ${_formatBytes(capacity!.freeBytes)}', style: const TextStyle(color: _cyan, fontSize: 12)),
+                ]),
+              ] else
+                _InfoPill(icon: loadingCapacity ? Icons.sync : Icons.info_outline,
+                  text: loadingCapacity ? 'Получаем данные непосредственно с диска…' : (capacityError ?? 'Ёмкость пока недоступна')),
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                onPressed: loadingCapacity ? null : _refreshCapacity,
+                icon: const Icon(Icons.refresh_rounded), label: const Text('Обновить данные'),
+              )),
             ],
           ]),
         ),
@@ -269,7 +334,7 @@ class SettingsPage extends StatelessWidget {
     const SizedBox(height: 14),
     ...profiles.asMap().entries.map((e) => Card(color: _panel, child: ListTile(leading: Icon(e.value.protocol.icon, color: _cyan), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
     FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Добавить подключение')),
-    const SizedBox(height: 20), const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: _cyan), title: Text('Безопасность'), subtitle: Text('Пароли пока не сохраняются; защищённое хранение подключим отдельно.')),
+    const SizedBox(height: 20), const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: _cyan), title: Text('Безопасность'), subtitle: Text('Пароли хранятся в защищённом хранилище Android.')),
     const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: _purple), title: Text('Home Cloud'), subtitle: Text('Dark Tech • предварительная версия')),
   ]);
 }
@@ -344,9 +409,12 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
         label: Text(testing ? 'Проверяем соединение…' : 'Проверить подключение и открыть папку'),
       ),
       const SizedBox(height: 18),
-      FilledButton.icon(onPressed: () {
+      FilledButton.icon(onPressed: () async {
         if (!formKey.currentState!.validate()) return;
-        Navigator.pop(context, StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol, hostFingerprint: hostFingerprint.text.trim()));
+        final profile = StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol, hostFingerprint: hostFingerprint.text.trim());
+        await const FlutterSecureStorage().write(key: _credentialKey(profile), value: password.text);
+        if (!mounted) return;
+        Navigator.pop(context, profile);
       }, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить профиль')),
       const SizedBox(height: 12),
       const Text('Сейчас проверяется соединение и читается список папки. Передача файлов и получение реальной ёмкости диска будут отдельными этапами.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
