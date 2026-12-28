@@ -40,7 +40,8 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
 
   Future<void> _loadLocale() async {
     final prefs = await SharedPreferences.getInstance();
-    final language = prefs.getString('app_language') ?? 'ru';
+    final savedLanguage = prefs.getString('app_language') ?? 'ru';
+    final language = savedLanguage == 'en' ? 'en' : 'ru';
     if (mounted) setState(() => _locale = Locale(language));
   }
 
@@ -191,7 +192,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final key = _credentialKey(p);
       final password = await _secure.read(key: key);
-      if (password == null) throw StateError('Пароль не сохранён. Удалите профиль и добавьте подключение заново.');
+      if (password == null) throw StateError(_tr(context, 'Пароль не сохранён. Удалите профиль и добавьте подключение заново.', 'Password is not saved. Remove this profile and add the connection again.'));
       final result = await CloudStorageService().getCapacity(CloudConnection(
         protocol: CloudProtocol.values.byName(p.protocol.name),
         host: p.host, port: int.tryParse(p.port) ?? p.protocol.defaultPort,
@@ -204,7 +205,7 @@ class _HomePageState extends State<HomePage> {
     } finally { if (mounted) setState(() => loadingCapacity = false); }
   }
   String _formatBytes(int bytes) {
-    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ'];
+    final units = Localizations.localeOf(context).languageCode == 'en' ? ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ'];
     double value = bytes.toDouble(); int unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
     return '${value.toStringAsFixed(unit >= 3 ? 2 : 0)} ${units[unit]}';
@@ -510,9 +511,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
     }
   }
 
-  String _formatSize(int? bytes) {
-    if (bytes == null) return 'Размер не указан';
-    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  String _formatSize(BuildContext context, int? bytes) {
+    if (bytes == null) return _tr(context, 'Размер не указан', 'Size unavailable');
+    final units = Localizations.localeOf(context).languageCode == 'en' ? ['B', 'KB', 'MB', 'GB', 'TB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
     double value = bytes.toDouble();
     var unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
@@ -594,14 +595,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
           _NeonPanel(child: Column(children: [
             const Icon(Icons.cloud_off_rounded, color: Colors.orangeAccent, size: 34),
             const SizedBox(height: 9),
-            const Text('Не удалось получить список', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(_tr(context, 'Не удалось получить список', 'Could not load directory'), style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
             Text(error!, textAlign: TextAlign.center,
               style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: loading || p == null ? null : () => _loadDirectory(),
-              icon: const Icon(Icons.refresh_rounded), label: const Text('Повторить'),
+              icon: const Icon(Icons.refresh_rounded), label: Text(_tr(context, 'Повторить', 'Retry')),
             ),
           ]))
         else if (loading && entries.isEmpty)
@@ -610,25 +611,25 @@ class _FileManagerPageState extends State<FileManagerPage> {
             child: Column(children: [
               CircularProgressIndicator(color: _cyan),
               SizedBox(height: 13),
-              Text('Получаем список файлов…', style: TextStyle(color: _muted)),
+              Text(_tr(context, 'Получаем список файлов…', 'Loading files…'), style: const TextStyle(color: _muted)),
             ]),
           ))
         else if (entries.isEmpty)
           _NeonPanel(child: Column(children: [
             const Icon(Icons.folder_open_rounded, size: 54, color: _cyan),
             const SizedBox(height: 12),
-            Text(p == null ? 'Нет подключённого хранилища' : 'Папка пуста',
+            Text(p == null ? _tr(context, 'Нет подключённого хранилища', 'No storage connected') : _tr(context, 'Папка пуста', 'Folder is empty'),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
-            const Text('Здесь будут отображаться реальные папки и файлы сетевого диска.',
-              textAlign: TextAlign.center, style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+            Text(_tr(context, 'Здесь будут отображаться реальные папки и файлы сетевого диска.', 'Real folders and files from your network drive will appear here.'),
+              textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
           ]))
         else
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              const Text('СОДЕРЖИМОЕ ПАПКИ', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
+              Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: const TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
-              Text('${entries.length} элементов', style: const TextStyle(color: _cyan, fontSize: 10)),
+              Text('${entries.length} ${_tr(context, 'элементов', 'items')}', style: const TextStyle(color: _cyan, fontSize: 10)),
             ]),
             const SizedBox(height: 8),
             ...entries.map((entry) => InkWell(
@@ -644,7 +645,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 3),
-                    Text(entry.isDirectory ? _tr(context, 'Папка', 'Folder') : _formatSize(entry.sizeBytes),
+                    Text(entry.isDirectory ? _tr(context, 'Папка', 'Folder') : _formatSize(context, entry.sizeBytes),
                       style: const TextStyle(color: _muted, fontSize: 10)),
                   ])),
                   if (entry.isDirectory)
@@ -784,7 +785,7 @@ class AddConnectionPage extends StatefulWidget {
 }
 class _AddConnectionPageState extends State<AddConnectionPage> {
   final formKey = GlobalKey<FormState>();
-  final name = TextEditingController(text: 'Домашний диск');
+  late final TextEditingController name;
   final host = TextEditingController(text: '192.168.31.1');
   final port = TextEditingController(text: '445');
   final share = TextEditingController();
@@ -793,6 +794,11 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   final hostFingerprint = TextEditingController();
   StorageProtocol protocol = StorageProtocol.smb;
   bool testing = false;
+  @override
+  void initState() {
+    super.initState();
+    name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));
+  }
   @override
   void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); hostFingerprint.dispose(); super.dispose(); }
   void changeProtocol(StorageProtocol? p) { if (p == null) return; setState(() { protocol = p; port.text = p.defaultPort.toString(); }); }
