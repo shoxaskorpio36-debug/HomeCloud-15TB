@@ -348,7 +348,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   int? downloadTotal;
 
   String _profileKey(StorageProfile p) =>
-      '\${p.protocol.name}|\${p.host}|\${p.port}|\${p.share}|\${p.username}';
+      '${p.protocol.name}|${p.host}|${p.port}|${p.share}|${p.username}';
   String? _keyOf(StorageProfile? p) => p == null ? null : _profileKey(p);
 
   @override
@@ -420,7 +420,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         throw StateError('Пароль профиля не найден. Проверьте подключение в настройках.');
       }
       final tempDirectory = await getTemporaryDirectory();
-      temporary = File('\${tempDirectory.path}/homecloud-\${DateTime.now().microsecondsSinceEpoch}.download');
+      temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
       await _service.downloadFile(
         CloudConnection(
           protocol: CloudProtocol.values.byName(p.protocol.name),
@@ -454,13 +454,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
         SnackBar(
           content: Text(savedUri == null
               ? 'Сохранение отменено.'
-              : 'Файл «\${entry.name}» сохранён на телефон.'),
+              : 'Файл «${entry.name}» сохранён на телефон.'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось скачать файл: \${e.toString().replaceFirst('Bad state: ', '')}')),
+        SnackBar(content: Text('Не удалось скачать файл: ${e.toString().replaceFirst('Bad state: ', '')}')),
       );
     } finally {
       if (temporary != null && await temporary.exists()) {
@@ -482,7 +482,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     double value = bytes.toDouble();
     var unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-    return '\${value.toStringAsFixed(unit == 0 ? 0 : 1)} \${units[unit]}';
+    return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
   String get _directoryLabel => currentDirectory.isEmpty ? 'Корневая папка' : currentDirectory;
@@ -528,7 +528,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ]),
           const SizedBox(height: 5),
           Text(p == null ? 'Добавьте сетевое подключение в настройках.'
-              : '\${p.protocol.label}  •  \${p.host}:\${p.port}',
+              : '${p.protocol.label}  •  ${p.host}:${p.port}',
             style: const TextStyle(color: _muted, fontSize: 12)),
           const SizedBox(height: 14),
           Container(
@@ -590,7 +590,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             Row(children: [
               const Text('СОДЕРЖИМОЕ ПАПКИ', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
-              Text('\${entries.length} элементов', style: const TextStyle(color: _cyan, fontSize: 10)),
+              Text('${entries.length} элементов', style: const TextStyle(color: _cyan, fontSize: 10)),
             ]),
             const SizedBox(height: 8),
             ...entries.map((entry) => InkWell(
