@@ -12,7 +12,6 @@ dependencies:
   shared_preferences: ^2.5.3
   flutter_secure_storage: ^10.0.0
   dart_smb2: ^0.8.1
-  dartssh2: ^4.5.1
   webdav_plus: ^1.2.2
   ftpconnect: ^3.0.0
 
