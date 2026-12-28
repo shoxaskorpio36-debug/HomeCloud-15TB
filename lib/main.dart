@@ -403,7 +403,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     if (p == null) {
       if (mounted) setState(() {
         entries = [];
-        error = 'Сначала добавьте сетевое подключение в настройках.';
+        error = _tr(context, 'Сначала добавьте сетевое подключение в настройках.', 'First add a network connection in Settings.');
         loading = false;
       });
       return;
@@ -413,7 +413,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     try {
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
-        throw StateError('Пароль профиля не найден. Проверьте сохранённое подключение в настройках.');
+        throw StateError(_tr(context, 'Пароль профиля не найден. Проверьте сохранённое подключение в настройках.', 'Profile password not found. Check the saved connection in Settings.'));
       }
       final result = await _service.listDirectory(
         CloudConnection(
@@ -450,7 +450,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     try {
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
-        throw StateError('Пароль профиля не найден. Проверьте подключение в настройках.');
+        throw StateError(_tr(context, 'Пароль профиля не найден. Проверьте подключение в настройках.', 'Profile password not found. Check the connection in Settings.'));
       }
       final tempDirectory = await getTemporaryDirectory();
       temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
@@ -480,20 +480,20 @@ class _FileManagerPageState extends State<FileManagerPage> {
         fileName: entry.name,
         data: temporary.openRead().map((chunk) => Uint8List.fromList(chunk)),
         mimeType: 'application/octet-stream',
-        dialogTitle: 'Сохранить файл на телефон',
+        dialogTitle: _tr(context, 'Сохранить файл на телефон', 'Save file to phone'),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(savedUri == null
-              ? 'Сохранение отменено.'
-              : 'Файл «${entry.name}» сохранён на телефон.'),
+              ? _tr(context, 'Сохранение отменено.', 'Save cancelled.')
+              : _tr(context, 'Файл «${entry.name}» сохранён на телефон.', 'File “${entry.name}” saved to phone.')),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось скачать файл: ${e.toString().replaceFirst('Bad state: ', '')}')),
+        SnackBar(content: Text('${_tr(context, 'Не удалось скачать файл: ', 'Download failed: ')}${e.toString().replaceFirst('Bad state: ', '')}')),
       );
     } finally {
       if (temporary != null && await temporary.exists()) {
@@ -518,7 +518,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
-  String get _directoryLabel => currentDirectory.isEmpty ? 'Корневая папка' : currentDirectory;
+  String get _directoryLabel => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
   void _openFolder(RemoteFileEntry entry) {
     if (entry.isDirectory) _loadDirectory(directory: entry.path);
   }
@@ -540,11 +540,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
           const Icon(Icons.folder_special_rounded, color: _cyan, size: 30),
           const SizedBox(width: 11),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Файловый менеджер', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            Text('БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
+            Text(_tr(context, 'Файловый менеджер', 'File manager'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Text(_tr(context, 'БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', 'SECURE STORAGE ACCESS'), style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
           ])),
           IconButton(
-            tooltip: 'Обновить список',
+            tooltip: _tr(context, 'Обновить список', 'Refresh list'),
             onPressed: loading || p == null ? null : () => _loadDirectory(),
             icon: const Icon(Icons.refresh_rounded, color: _cyan),
           ),
@@ -554,13 +554,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
           Row(children: [
             const Icon(Icons.storage_rounded, color: _cyan, size: 25),
             const SizedBox(width: 10),
-            Expanded(child: Text(p?.name ?? 'Хранилище не выбрано',
+            Expanded(child: Text(p?.name ?? _tr(context, 'Хранилище не выбрано', 'No storage selected'),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
             if (loading) const SizedBox(width: 18, height: 18,
               child: CircularProgressIndicator(strokeWidth: 2, color: _cyan)),
           ]),
           const SizedBox(height: 5),
-          Text(p == null ? 'Добавьте сетевое подключение в настройках.'
+          Text(p == null ? _tr(context, 'Добавьте сетевое подключение в настройках.', 'Add a network connection in Settings.')
               : '${p.protocol.label}  •  ${p.host}:${p.port}',
             style: const TextStyle(color: _muted, fontSize: 12)),
           const SizedBox(height: 14),
@@ -571,7 +571,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             child: Row(children: [
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: 'На уровень выше',
+                tooltip: _tr(context, 'На уровень выше', 'Go up one level'),
                 onPressed: loading || currentDirectory.isEmpty ? null : _goUp,
                 icon: const Icon(Icons.arrow_back_rounded, color: _cyan, size: 19),
               ),
@@ -639,14 +639,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 3),
-                    Text(entry.isDirectory ? 'Папка' : _formatSize(entry.sizeBytes),
+                    Text(entry.isDirectory ? _tr(context, 'Папка', 'Folder') : _formatSize(entry.sizeBytes),
                       style: const TextStyle(color: _muted, fontSize: 10)),
                   ])),
                   if (entry.isDirectory)
                     const Icon(Icons.chevron_right_rounded, color: _muted)
                   else
                     IconButton(
-                      tooltip: 'Скачать файл на телефон',
+                      tooltip: _tr(context, 'Скачать файл на телефон', 'Download to phone'),
                       onPressed: downloadingPath == null ? () => _downloadEntry(entry) : null,
                       icon: downloadingPath == entry.path
                           ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: _cyan))
@@ -660,7 +660,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         if (downloadingPath != null) ...[
           const SizedBox(height: 8),
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('СКАЧИВАНИЕ ФАЙЛА', style: TextStyle(color: _cyan, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
+            Text(_tr(context, 'СКАЧИВАНИЕ ФАЙЛА', 'DOWNLOADING FILE'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: downloadTotal != null && downloadTotal! > 0
@@ -671,16 +671,16 @@ class _FileManagerPageState extends State<FileManagerPage> {
             ),
             const SizedBox(height: 6),
             Text(downloadTotal == null
-                ? 'Получено ${downloadReceived} байт'
+                ? '${_tr(context, 'Получено', 'Received')} ${downloadReceived} ${_tr(context, 'байт', 'bytes')}'
                 : '${downloadReceived} / ${downloadTotal} байт',
               style: const TextStyle(color: _muted, fontSize: 11)),
           ])),
         ],
         const SizedBox(height: 14),
-        const _InfoPill(icon: Icons.download_done_rounded,
-          text: 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.'),
+        _InfoPill(icon: Icons.download_done_rounded,
+          text: _tr(context, 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.', 'To download a file, tap the arrow beside it. Files on the network drive are never modified.')),
         const SizedBox(height: 10),
-        const _FileActionCard(icon: Icons.upload_rounded, label: 'Добавить файл', tint: _purple),
+        const _FileActionCard(icon: Icons.upload_rounded, label: _tr(context, 'Добавить файл', 'Add file'), tint: _purple),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
@@ -690,10 +690,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             Icon(Icons.shield_rounded, color: _purple, size: 22),
             SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Защита оригиналов', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(_tr(context, 'Защита оригиналов', 'Originals protection'), style: const TextStyle(fontWeight: FontWeight.bold)),
               SizedBox(height: 4),
-              Text('Нет удаления, переименования, перемещения или перезаписи существующих файлов.',
-                style: TextStyle(color: _muted, fontSize: 11, height: 1.45)),
+              Text(_tr(context, 'Нет удаления, переименования, перемещения или перезаписи существующих файлов.', 'Deleting, renaming, moving or overwriting existing files is disabled.'),
+                style: const TextStyle(color: _muted, fontSize: 11, height: 1.45)),
             ])),
           ]),
         ),
