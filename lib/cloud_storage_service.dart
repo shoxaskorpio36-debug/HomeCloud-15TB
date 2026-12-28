@@ -46,6 +46,9 @@ class CloudStorageService {
           final quota = await client.getQuota('/');
           final used = quota.quotaUsedBytes;
           final available = quota.quotaAvailableBytes;
+          if (used == null || available == null) {
+            throw UnsupportedError('WebDAV-сервер не сообщил полную квоту хранилища.');
+          }
           return StorageCapacity(totalBytes: used + available, freeBytes: available, availableBytes: available);
         } finally {
           client.shutdown();
