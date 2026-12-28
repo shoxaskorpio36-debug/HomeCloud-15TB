@@ -1,15 +1,20 @@
 name: homecloud15tb
-description: Home Cloud multi-protocol connection manager
+description: Home Cloud multi-protocol network storage client
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   shared_preferences: ^2.5.3
+  flutter_secure_storage: ^10.0.0
+  dart_smb2: ^0.8.1
+  dartssh2: ^4.5.1
+  webdav_plus: ^1.2.2
+  ftpconnect: ^3.0.0
 
 dev_dependencies:
   flutter_test:
