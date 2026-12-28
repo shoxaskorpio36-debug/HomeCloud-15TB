@@ -1,0 +1,58 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/transfer_task.dart';
+
+/// Durable metadata store for transfer jobs. File bytes remain on their
+/// original source/destination; this store only persists queue state.
+class TransferQueueStore {
+  static const _storageKey = 'home_cloud_transfer_queue_v1';
+
+  Future<List<TransferTask>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return <TransferTask>[];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(TransferTask.fromJson)
+          .toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    } on Object {
+      // Preserve app availability if a previous/corrupt queue payload exists.
+      return <TransferTask>[];
+    }
+  }
+
+  Future<void> save(List<TransferTask> tasks) async {
+    final prefs = await SharedPreferences.getInstance();
+    final payload = jsonEncode(tasks.map((task) => task.toJson()).toList());
+    final saved = await prefs.setString(_storageKey, payload);
+    if (!saved) throw StateError('Не удалось сохранить очередь передач.');
+  }
+
+  Future<void> upsert(TransferTask task) async {
+    final tasks = await load();
+    final index = tasks.indexWhere((item) => item.id == task.id);
+    if (index < 0) {
+      tasks.add(task);
+    } else {
+      tasks[index] = task;
+    }
+    await save(tasks);
+  }
+
+  Future<void> remove(String id) async {
+    final tasks = await load();
+    tasks.removeWhere((task) => task.id == id);
+    await save(tasks);
+  }
+
+  Future<void> clearFinished() async {
+    final tasks = await load();
+    tasks.removeWhere((task) => task.isTerminal);
+    await save(tasks);
+  }
+}
