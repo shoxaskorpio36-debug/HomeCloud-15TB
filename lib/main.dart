@@ -48,13 +48,13 @@ extension ProtocolInfo on StorageProtocol {
 }
 
 class StorageProfile {
-  final String name, host, port, share, username;
+  final String name, host, port, share, username, hostFingerprint;
   final StorageProtocol protocol;
-  const StorageProfile({required this.name, required this.host, required this.port, required this.share, required this.username, required this.protocol});
-  Map<String, dynamic> toJson() => {'name': name, 'host': host, 'port': port, 'share': share, 'username': username, 'protocol': protocol.name};
+  const StorageProfile({required this.name, required this.host, required this.port, required this.share, required this.username, required this.protocol, this.hostFingerprint = ''});
+  Map<String, dynamic> toJson() => {'name': name, 'host': host, 'port': port, 'share': share, 'username': username, 'protocol': protocol.name, 'hostFingerprint': hostFingerprint};
   factory StorageProfile.fromJson(Map<String, dynamic> j) => StorageProfile(
     name: j['name'] ?? 'Хранилище', host: j['host'] ?? '', port: j['port'] ?? '445',
-    share: j['share'] ?? '', username: j['username'] ?? '',
+    share: j['share'] ?? '', username: j['username'] ?? '', hostFingerprint: j['hostFingerprint'] ?? '',
     protocol: StorageProtocol.values.firstWhere((p) => p.name == j['protocol'], orElse: () => StorageProtocol.smb),
   );
 }
@@ -174,10 +174,11 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   final share = TextEditingController();
   final username = TextEditingController();
   final password = TextEditingController();
+  final hostFingerprint = TextEditingController();
   StorageProtocol protocol = StorageProtocol.smb;
   bool testing = false;
   @override
-  void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); super.dispose(); }
+  void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); hostFingerprint.dispose(); super.dispose(); }
   void changeProtocol(StorageProtocol? p) { if (p == null) return; setState(() { protocol = p; port.text = p.defaultPort.toString(); }); }
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -192,6 +193,12 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
       if (protocol == StorageProtocol.smb) _field(share, 'Общая папка / Share', hint: 'Имя SMB-ресурса'),
       if (protocol != StorageProtocol.smb) _field(share, 'Путь / каталог', hint: 'Например, / или /remote.php/webdav'),
       _field(username, 'Имя пользователя', required: false),
+      if (protocol == StorageProtocol.sftp) ...[
+        const SizedBox(height: 14),
+        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: 'SHA256 fingerprint сервера', hintText: 'SHA256:…', border: OutlineInputBorder()), autocorrect: false, enableSuggestions: false),
+        const SizedBox(height: 8),
+        const Text('Защита SFTP: при первом подключении приложение покажет отпечаток ключа и отклонит соединение. Сверьте его с отпечатком, полученным независимо от администратора или самого сервера. Только после проверки вставьте SHA256 fingerprint сюда. При изменении ключа соединение будет заблокировано.', style: TextStyle(color: Colors.orangeAccent, height: 1.45)),
+      ],
       TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (используется для проверки)', border: OutlineInputBorder())),
       const SizedBox(height: 14),
       OutlinedButton.icon(
@@ -206,6 +213,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
               username: username.text.trim(),
               password: password.text,
               path: share.text.trim(),
+              expectedHostFingerprint: hostFingerprint.text.trim(),
             ));
             if (!mounted) return;
             await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
@@ -232,7 +240,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
       const SizedBox(height: 18),
       FilledButton.icon(onPressed: () {
         if (!formKey.currentState!.validate()) return;
-        Navigator.pop(context, StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol));
+        Navigator.pop(context, StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol, hostFingerprint: hostFingerprint.text.trim()));
       }, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить профиль')),
       const SizedBox(height: 12),
       const Text('На этом этапе сохраняются параметры подключения. Кнопка проверки выполняет реальное подключение и чтение списка папки. Передача файлов и постоянный файловый менеджер будут следующим этапом.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
