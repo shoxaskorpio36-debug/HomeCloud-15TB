@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
+import 'models/remote_file_entry.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -324,13 +325,101 @@ class SimplePage extends StatelessWidget {
 }
 
 
-class FileManagerPage extends StatelessWidget {
+class FileManagerPage extends StatefulWidget {
   final StorageProfile? profile;
   const FileManagerPage({super.key, required this.profile});
+  @override
+  State<FileManagerPage> createState() => _FileManagerPageState();
+}
+
+class _FileManagerPageState extends State<FileManagerPage> {
+  static const _secure = FlutterSecureStorage();
+  final _service = CloudStorageService();
+  List<RemoteFileEntry> entries = [];
+  String currentDirectory = '';
+  bool loading = false;
+  String? error;
+
+  String _profileKey(StorageProfile p) =>
+      '\${p.protocol.name}|\${p.host}|\${p.port}|\${p.share}|\${p.username}';
+  String? _keyOf(StorageProfile? p) => p == null ? null : _profileKey(p);
+
+  @override
+  void initState() { super.initState(); _loadDirectory(); }
+
+  @override
+  void didUpdateWidget(covariant FileManagerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_keyOf(oldWidget.profile) != _keyOf(widget.profile)) {
+      currentDirectory = '';
+      entries = [];
+      error = null;
+      _loadDirectory();
+    }
+  }
+
+  Future<void> _loadDirectory({String? directory}) async {
+    final p = widget.profile;
+    if (p == null) {
+      if (mounted) setState(() {
+        entries = [];
+        error = 'Сначала добавьте сетевое подключение в настройках.';
+        loading = false;
+      });
+      return;
+    }
+    final target = RemotePath.normalizeDirectory(directory ?? currentDirectory);
+    setState(() { loading = true; error = null; });
+    try {
+      final password = await _secure.read(key: _credentialKey(p));
+      if (password == null) {
+        throw StateError('Пароль профиля не найден. Проверьте сохранённое подключение в настройках.');
+      }
+      final result = await _service.listDirectory(
+        CloudConnection(
+          protocol: CloudProtocol.values.byName(p.protocol.name),
+          host: p.host,
+          port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+          username: p.username,
+          password: password,
+          path: p.share,
+          expectedHostFingerprint: p.hostFingerprint,
+        ),
+        directory: target,
+      ).timeout(const Duration(seconds: 30));
+      if (!mounted) return;
+      setState(() { currentDirectory = target; entries = result; error = null; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { entries = []; error = e.toString().replaceFirst('Bad state: ', ''); });
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  String _formatSize(int? bytes) {
+    if (bytes == null) return 'Размер не указан';
+    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+    double value = bytes.toDouble();
+    var unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+    return '\${value.toStringAsFixed(unit == 0 ? 0 : 1)} \${units[unit]}';
+  }
+
+  String get _directoryLabel => currentDirectory.isEmpty ? 'Корневая папка' : currentDirectory;
+  void _openFolder(RemoteFileEntry entry) {
+    if (entry.isDirectory) _loadDirectory(directory: entry.path);
+  }
+  void _goUp() {
+    if (currentDirectory.isEmpty) return;
+    final parts = currentDirectory.split('/');
+    parts.removeLast();
+    _loadDirectory(directory: parts.join('/'));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final connected = profile != null;
+    final p = widget.profile;
     return Stack(children: [
       const Positioned(top: -100, right: -110, child: _GlowOrb(color: _purple, size: 250)),
       const Positioned(bottom: 80, left: -150, child: _GlowOrb(color: _cyan, size: 250)),
@@ -339,82 +428,135 @@ class FileManagerPage extends StatelessWidget {
           const Icon(Icons.folder_special_rounded, color: _cyan, size: 30),
           const SizedBox(width: 11),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Файловый менеджер', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-            SizedBox(height: 2),
-            Text('БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.15)),
+            Text('Файловый менеджер', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Text('БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
           ])),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: _purple.withValues(alpha: .5))),
-            child: const Icon(Icons.tune_rounded, color: _purple),
+          IconButton(
+            tooltip: 'Обновить список',
+            onPressed: loading || p == null ? null : () => _loadDirectory(),
+            icon: const Icon(Icons.refresh_rounded, color: _cyan),
           ),
         ]),
-        const SizedBox(height: 22),
+        const SizedBox(height: 17),
         _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.dns_rounded, color: _cyan, size: 22),
-            const SizedBox(width: 9),
-            const Text('ТЕКУЩЕЕ ХРАНИЛИЩЕ', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.15, fontSize: 11)),
-            const Spacer(),
-            Icon(Icons.circle, size: 8, color: connected ? Colors.orangeAccent : Colors.orangeAccent),
-            const SizedBox(width: 6),
-            Text(connected ? 'ПРОФИЛЬ' : 'НЕТ ПРОФИЛЯ', style: const TextStyle(color: Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+            const Icon(Icons.storage_rounded, color: _cyan, size: 25),
+            const SizedBox(width: 10),
+            Expanded(child: Text(p?.name ?? 'Хранилище не выбрано',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+            if (loading) const SizedBox(width: 18, height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: _cyan)),
           ]),
-          const SizedBox(height: 13),
-          Text(connected ? profile!.name : 'Хранилище не выбрано', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(connected ? '${profile!.protocol.label}  •  ${profile!.host}:${profile!.port}' : 'Добавьте сетевое подключение в разделе «Настройки».',
+          const SizedBox(height: 5),
+          Text(p == null ? 'Добавьте сетевое подключение в настройках.'
+              : '\${p.protocol.label}  •  \${p.host}:\${p.port}',
             style: const TextStyle(color: _muted, fontSize: 12)),
-          const SizedBox(height: 15),
+          const SizedBox(height: 14),
           Container(
-            height: 42, padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(12), border: Border.all(color: _cyan.withValues(alpha: .25))),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _cyan.withValues(alpha: .25))),
             child: Row(children: [
-              const Icon(Icons.home_rounded, color: _cyan, size: 18),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'На уровень выше',
+                onPressed: loading || currentDirectory.isEmpty ? null : _goUp,
+                icon: const Icon(Icons.arrow_back_rounded, color: _cyan, size: 19),
+              ),
+              const SizedBox(width: 5),
+              const Icon(Icons.folder_open_rounded, color: _cyan, size: 18),
               const SizedBox(width: 8),
-              const Text('Корневая папка', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const Spacer(),
-              Icon(Icons.chevron_right_rounded, color: _muted.withValues(alpha: .8)),
+              Expanded(child: Text(_directoryLabel, maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 12))),
             ]),
           ),
         ])),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
+        if (error != null)
+          _NeonPanel(child: Column(children: [
+            const Icon(Icons.cloud_off_rounded, color: Colors.orangeAccent, size: 34),
+            const SizedBox(height: 9),
+            const Text('Не удалось получить список', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 7),
+            Text(error!, textAlign: TextAlign.center,
+              style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: loading || p == null ? null : () => _loadDirectory(),
+              icon: const Icon(Icons.refresh_rounded), label: const Text('Повторить'),
+            ),
+          ]))
+        else if (loading && entries.isEmpty)
+          const _NeonPanel(child: Padding(
+            padding: EdgeInsets.all(18),
+            child: Column(children: [
+              CircularProgressIndicator(color: _cyan),
+              SizedBox(height: 13),
+              Text('Получаем список файлов…', style: TextStyle(color: _muted)),
+            ]),
+          ))
+        else if (entries.isEmpty)
+          _NeonPanel(child: Column(children: [
+            const Icon(Icons.folder_open_rounded, size: 54, color: _cyan),
+            const SizedBox(height: 12),
+            Text(p == null ? 'Нет подключённого хранилища' : 'Папка пуста',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 7),
+            const Text('Здесь будут отображаться реальные папки и файлы сетевого диска.',
+              textAlign: TextAlign.center, style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+          ]))
+        else
+          _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Text('СОДЕРЖИМОЕ ПАПКИ', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
+              const Spacer(),
+              Text('\${entries.length} элементов', style: const TextStyle(color: _cyan, fontSize: 10)),
+            ]),
+            const SizedBox(height: 8),
+            ...entries.map((entry) => InkWell(
+              onTap: entry.isDirectory ? () => _openFolder(entry) : null,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
+                child: Row(children: [
+                  Icon(entry.isDirectory ? Icons.folder_rounded : Icons.insert_drive_file_outlined,
+                    color: entry.isDirectory ? _cyan : _purple, size: 25),
+                  const SizedBox(width: 11),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    const SizedBox(height: 3),
+                    Text(entry.isDirectory ? 'Папка' : _formatSize(entry.sizeBytes),
+                      style: const TextStyle(color: _muted, fontSize: 10)),
+                  ])),
+                  if (entry.isDirectory) const Icon(Icons.chevron_right_rounded, color: _muted),
+                ]),
+              ),
+            )),
+          ])),
+        const SizedBox(height: 16),
         Row(children: [
           Expanded(child: _FileActionCard(icon: Icons.download_rounded, label: 'Скачать', tint: _cyan)),
           const SizedBox(width: 12),
           Expanded(child: _FileActionCard(icon: Icons.upload_rounded, label: 'Добавить файл', tint: _purple)),
         ]),
-        const SizedBox(height: 18),
-        _NeonPanel(child: Column(children: [
-          Container(
-            width: 76, height: 76,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: _cyan.withValues(alpha: .07), border: Border.all(color: _cyan.withValues(alpha: .35)),
-              boxShadow: [BoxShadow(color: _cyan.withValues(alpha: .08), blurRadius: 22)]),
-            child: const Icon(Icons.folder_open_rounded, size: 39, color: _cyan),
-          ),
-          const SizedBox(height: 15),
-          const Text('Просмотр файлов готовится', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Text(
-            connected
-              ? 'Подключение и безопасный просмотр содержимого будут включены следующим этапом. Сейчас этот экран — единая визуальная основа файлового менеджера.'
-              : 'Сначала добавьте сетевое хранилище. После этого здесь появятся папки и файлы.',
-            textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.5, fontSize: 12),
-          ),
-          const SizedBox(height: 17),
-          const _InfoPill(icon: Icons.lock_outline_rounded, text: 'Только просмотр, скачивание и добавление новых файлов'),
-        ])),
+        const SizedBox(height: 14),
+        const _InfoPill(icon: Icons.lock_outline_rounded,
+          text: 'Сейчас доступен только безопасный просмотр. Скачивание и добавление файлов подключим отдельным этапом.'),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF101A2A), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFB44BFF).withValues(alpha: .35))),
+          decoration: BoxDecoration(color: const Color(0xFF101A2A), borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _purple.withValues(alpha: .35))),
           child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.shield_rounded, color: _purple, size: 22),
             SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Защита оригиналов', style: TextStyle(fontWeight: FontWeight.bold)),
               SizedBox(height: 4),
-              Text('В приложении не будет удаления, переименования, перемещения или перезаписи существующих файлов.', style: TextStyle(color: _muted, fontSize: 11, height: 1.45)),
+              Text('Нет удаления, переименования, перемещения или перезаписи существующих файлов.',
+                style: TextStyle(color: _muted, fontSize: 11, height: 1.45)),
             ])),
           ]),
         ),
