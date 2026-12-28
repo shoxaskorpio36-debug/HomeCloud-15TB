@@ -204,7 +204,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() { capacity = null; capacityError = e.toString().replaceFirst('Bad state: ', ''); });
     } finally { if (mounted) setState(() => loadingCapacity = false); }
   }
-  String _formatBytes(int bytes) {
+  String _formatBytes(BuildContext context, int bytes) {
     final units = Localizations.localeOf(context).languageCode == 'en' ? ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ'];
     double value = bytes.toDouble(); int unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
@@ -258,7 +258,7 @@ class _HomePageState extends State<HomePage> {
               Text('${connectedProfile.protocol.label}  •  ${connectedProfile.host}:${connectedProfile.port}', style: const TextStyle(color: _muted)),
               const SizedBox(height: 14),
               if (capacity != null) ...[
-                Text(_formatBytes(capacity!.totalBytes), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _cyan)),
+                Text(_formatBytes(context, capacity!.totalBytes), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _cyan)),
                 Text(_tr(context, 'ФАКТИЧЕСКАЯ ЁМКОСТЬ', 'ACTUAL CAPACITY'), style: const TextStyle(color: _muted, letterSpacing: 1.1, fontSize: 10)),
                 const SizedBox(height: 12),
                 ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
@@ -268,8 +268,8 @@ class _HomePageState extends State<HomePage> {
                 )),
                 const SizedBox(height: 9),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('${_tr(context, 'Занято', 'Used')}: ${_formatBytes(capacity!.usedBytes)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  Text('${_tr(context, 'Свободно', 'Free')}: ${_formatBytes(capacity!.freeBytes)}', style: const TextStyle(color: _cyan, fontSize: 12)),
+                  Text('${_tr(context, 'Занято', 'Used')}: ${_formatBytes(context, capacity!.usedBytes)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text('${_tr(context, 'Свободно', 'Free')}: ${_formatBytes(context, capacity!.freeBytes)}', style: const TextStyle(color: _cyan, fontSize: 12)),
                 ]),
               ] else
                 _InfoPill(icon: loadingCapacity ? Icons.sync : Icons.info_outline,
