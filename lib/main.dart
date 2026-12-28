@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cloud_storage_service.dart';
 
 void main() => runApp(const HomeCloudApp());
 
@@ -174,6 +175,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   final username = TextEditingController();
   final password = TextEditingController();
   StorageProtocol protocol = StorageProtocol.smb;
+  bool testing = false;
   @override
   void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); super.dispose(); }
   void changeProtocol(StorageProtocol? p) { if (p == null) return; setState(() { protocol = p; port.text = p.defaultPort.toString(); }); }
@@ -190,14 +192,50 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
       if (protocol == StorageProtocol.smb) _field(share, 'Общая папка / Share', hint: 'Имя SMB-ресурса'),
       if (protocol != StorageProtocol.smb) _field(share, 'Путь / каталог', hint: 'Например, / или /remote.php/webdav'),
       _field(username, 'Имя пользователя', required: false),
-      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (пока не сохраняется)', border: OutlineInputBorder())),
+      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (используется для проверки)', border: OutlineInputBorder())),
+      const SizedBox(height: 14),
+      OutlinedButton.icon(
+        onPressed: testing ? null : () async {
+          if (!formKey.currentState!.validate()) return;
+          setState(() => testing = true);
+          try {
+            final files = await CloudStorageService().testAndList(CloudConnection(
+              protocol: CloudProtocol.values.byName(protocol.name),
+              host: host.text.trim(),
+              port: int.tryParse(port.text.trim()) ?? protocol.defaultPort,
+              username: username.text.trim(),
+              password: password.text,
+              path: share.text.trim(),
+            ));
+            if (!mounted) return;
+            await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Подключение успешно'),
+              content: SizedBox(width: double.maxFinite, child: files.isEmpty
+                ? const Text('Соединение установлено. Папка пуста.')
+                : ListView(shrinkWrap: true, children: files.take(40).map((x) => ListTile(dense: true, leading: const Icon(Icons.insert_drive_file_outlined), title: Text(x))).toList())),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+            ));
+          } catch (e) {
+            if (!mounted) return;
+            await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Не удалось подключиться'),
+              content: Text(e.toString()),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно'))],
+            ));
+          } finally {
+            if (mounted) setState(() => testing = false);
+          }
+        },
+        icon: testing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.wifi_tethering),
+        label: Text(testing ? 'Проверяем соединение…' : 'Проверить подключение и открыть папку'),
+      ),
       const SizedBox(height: 18),
       FilledButton.icon(onPressed: () {
         if (!formKey.currentState!.validate()) return;
         Navigator.pop(context, StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol));
       }, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить профиль')),
       const SizedBox(height: 12),
-      const Text('На этом этапе сохраняются параметры подключения. Реальное сетевое соединение, проверка сервера и передача файлов будут добавлены после интеграции протокольных модулей.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
+      const Text('На этом этапе сохраняются параметры подключения. Кнопка проверки выполняет реальное подключение и чтение списка папки. Передача файлов и постоянный файловый менеджер будут следующим этапом.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
     ])),
   );
   Widget _field(TextEditingController c, String label, {String? hint, TextInputType? keyboard, bool required = true}) => Padding(padding: const EdgeInsets.only(top: 14), child: TextFormField(controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()), validator: required ? (v) => v == null || v.trim().isEmpty ? 'Заполните это поле' : null : null));
