@@ -36,7 +36,7 @@ extension ProtocolInfo on StorageProtocol {
     StorageProtocol.webdav => 80,
     StorageProtocol.sftp => 22,
     StorageProtocol.ftp => 21,
-    StorageProtocol.ftps => 21,
+    StorageProtocol.ftps => 990,
   };
   IconData get icon => switch (this) {
     StorageProtocol.smb => Icons.folder_shared_outlined,
