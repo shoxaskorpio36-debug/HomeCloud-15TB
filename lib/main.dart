@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_storage_service.dart';
 
+const _bg = Color(0xFF030912);
+const _panel = Color(0xFF071727);
+const _cyan = Color(0xFF00D9F5);
+const _purple = Color(0xFFB44BFF);
+const _muted = Color(0xFF9CB3C8);
+
 void main() => runApp(const HomeCloudApp());
 
 class HomeCloudApp extends StatelessWidget {
@@ -13,36 +19,43 @@ class HomeCloudApp extends StatelessWidget {
     title: 'Home Cloud',
     theme: ThemeData(
       brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF36C6B3), brightness: Brightness.dark),
-      scaffoldBackgroundColor: const Color(0xFF10151D),
       useMaterial3: true,
+      scaffoldBackgroundColor: _bg,
+      colorScheme: const ColorScheme.dark(
+        primary: _cyan, secondary: _purple, surface: _panel,
+      ),
+      appBarTheme: const AppBarTheme(backgroundColor: _bg, foregroundColor: Colors.white),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF050E1B),
+        indicatorColor: _cyan.withValues(alpha: .16),
+        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+          color: s.contains(WidgetState.selected) ? _cyan : _muted,
+          fontSize: 11, fontWeight: FontWeight.w600,
+        )),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true, fillColor: const Color(0xFF0A1A2B),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF17445A))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF17445A))),
+      ),
     ),
     home: const HomeShell(),
   );
 }
 
 enum StorageProtocol { smb, webdav, sftp, ftp, ftps }
-
 extension ProtocolInfo on StorageProtocol {
   String get label => switch (this) {
-    StorageProtocol.smb => 'SMB 2/3',
-    StorageProtocol.webdav => 'WebDAV',
-    StorageProtocol.sftp => 'SFTP',
-    StorageProtocol.ftp => 'FTP',
-    StorageProtocol.ftps => 'FTPS',
+    StorageProtocol.smb => 'SMB 2/3', StorageProtocol.webdav => 'WebDAV',
+    StorageProtocol.sftp => 'SFTP', StorageProtocol.ftp => 'FTP', StorageProtocol.ftps => 'FTPS',
   };
   int get defaultPort => switch (this) {
-    StorageProtocol.smb => 445,
-    StorageProtocol.webdav => 80,
-    StorageProtocol.sftp => 22,
-    StorageProtocol.ftp => 21,
-    StorageProtocol.ftps => 990,
+    StorageProtocol.smb => 445, StorageProtocol.webdav => 80,
+    StorageProtocol.sftp => 22, StorageProtocol.ftp => 21, StorageProtocol.ftps => 990,
   };
   IconData get icon => switch (this) {
-    StorageProtocol.smb => Icons.folder_shared_outlined,
-    StorageProtocol.webdav => Icons.language,
-    StorageProtocol.sftp => Icons.lock_outline,
-    StorageProtocol.ftp => Icons.swap_horiz,
+    StorageProtocol.smb => Icons.folder_shared_outlined, StorageProtocol.webdav => Icons.language,
+    StorageProtocol.sftp => Icons.lock_outline, StorageProtocol.ftp => Icons.swap_horiz,
     StorageProtocol.ftps => Icons.verified_user_outlined,
   };
 }
@@ -88,22 +101,22 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      const HomePage(),
-      SimplePage(title: 'Файлы', icon: Icons.folder_open, message: profiles.isEmpty ? 'Сначала добавьте сетевое хранилище в настройках.' : 'Профили подключений сохранены. Доступ к файлам появится после подключения сетевых протоколов.'),
-      const SimplePage(title: 'Фото и видео', icon: Icons.photo_library_outlined, message: 'Здесь появятся фотографии и видео из подключённых хранилищ.'),
-      const SimplePage(title: 'Загрузка', icon: Icons.cloud_upload_outlined, message: 'Очередь загрузок пока пуста.'),
+      HomePage(profile: profiles.isEmpty ? null : profiles.last),
+      SimplePage(title: 'Файлы', icon: Icons.folder_open_rounded, message: profiles.isEmpty ? 'Сначала добавьте сетевое хранилище в настройках.' : 'Профиль сохранён. Полноценный просмотр и управление файлами подключим следующим этапом.'),
+      const SimplePage(title: 'Фото и видео', icon: Icons.photo_library_outlined, message: 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.'),
+      const SimplePage(title: 'Загрузка', icon: Icons.cloud_upload_outlined, message: 'Очередь передач пока пуста.'),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }),
     ];
     return Scaffold(
       body: SafeArea(child: pages[index]),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v),
+        height: 72, selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Главная'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Файлы'),
-          NavigationDestination(icon: Icon(Icons.photo_outlined), selectedIcon: Icon(Icons.photo), label: 'Фото'),
-          NavigationDestination(icon: Icon(Icons.cloud_upload_outlined), selectedIcon: Icon(Icons.cloud_upload), label: 'Загрузка'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Настройки'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Главная'),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Файлы'),
+          NavigationDestination(icon: Icon(Icons.photo_outlined), selectedIcon: Icon(Icons.photo_rounded), label: 'Фото'),
+          NavigationDestination(icon: Icon(Icons.cloud_upload_outlined), selectedIcon: Icon(Icons.cloud_upload_rounded), label: 'Загрузка'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings_rounded), label: 'Настройки'),
         ],
       ),
     );
@@ -111,53 +124,153 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  final StorageProfile? profile;
+  const HomePage({super.key, this.profile});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(22), children: [
-    const SizedBox(height: 18),
-    const Text('HOME CLOUD', style: TextStyle(letterSpacing: 3, color: Color(0xFF36C6B3), fontWeight: FontWeight.bold)),
-    const SizedBox(height: 8),
-    const Text('Ваше домашнее облако', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
-    const SizedBox(height: 24),
-    Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(colors: [Color(0xFF183B43), Color(0xFF1B2635)])),
-      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(Icons.cloud_outlined, size: 38, color: Color(0xFF61DCCB)), SizedBox(height: 16),
-        Text('15 ТБ', style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
-        Text('Планируемый объём хранилища', style: TextStyle(color: Colors.white70)),
-        SizedBox(height: 18), Divider(color: Colors.white24),
-        Row(children: [Icon(Icons.link_off, color: Color(0xFFFFC46B)), SizedBox(width: 9), Text('Подключение ещё не проверено', style: TextStyle(fontWeight: FontWeight.w600))]),
-      ])),
-    const SizedBox(height: 20), const Text('Быстрый доступ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-    const SizedBox(height: 12), const Row(children: [Expanded(child: QuickCard(icon: Icons.folder, label: 'Мои файлы')), SizedBox(width: 12), Expanded(child: QuickCard(icon: Icons.backup_outlined, label: 'Резервная копия'))]),
-    const SizedBox(height: 18), const Text('Добавьте сетевое хранилище в настройках, чтобы подготовить подключение.', style: TextStyle(color: Colors.white60, height: 1.5)),
-  ]);
+  Widget build(BuildContext context) {
+    final connectedProfile = profile;
+    return Stack(children: [
+      const Positioned(top: -110, right: -100, child: _GlowOrb(color: _purple, size: 260)),
+      const Positioned(top: 190, left: -150, child: _GlowOrb(color: _cyan, size: 260)),
+      ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 26), children: [
+        Row(children: [
+          const Icon(Icons.menu_rounded, color: Colors.white70, size: 28),
+          const Spacer(),
+          const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 25),
+          const SizedBox(width: 18),
+          const Icon(Icons.settings_outlined, color: Colors.white, size: 25),
+        ]),
+        const SizedBox(height: 12),
+        Center(child: Column(children: [
+          ShaderMask(shaderCallback: (r) => const LinearGradient(colors: [_cyan, _purple]).createShader(r),
+            child: const Icon(Icons.cloud_done_rounded, size: 66, color: Colors.white)),
+          const SizedBox(height: 2),
+          ShaderMask(shaderCallback: (r) => const LinearGradient(colors: [_cyan, _purple]).createShader(r),
+            child: const Text('Home Cloud', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: .5))),
+          const Text('Ваше домашнее облако', style: TextStyle(color: Colors.white70, fontSize: 14)),
+        ])),
+        const SizedBox(height: 24),
+        _NeonPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.storage_rounded, color: _cyan, size: 28),
+              const SizedBox(width: 10),
+              const Text('ХРАНИЛИЩЕ', style: TextStyle(color: _muted, letterSpacing: 1.6, fontWeight: FontWeight.bold)),
+              const Spacer(),
+              Icon(Icons.circle, size: 10, color: connectedProfile == null ? Colors.orangeAccent : Colors.greenAccent),
+              const SizedBox(width: 7),
+              Text(connectedProfile == null ? 'Не подключено' : 'Профиль сохранён', style: TextStyle(color: connectedProfile == null ? Colors.orangeAccent : Colors.greenAccent, fontWeight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: 18),
+            if (connectedProfile == null) ...[
+              const Text('Подключите домашний диск', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Реальная ёмкость, занятое и свободное место появятся после подключения и получения данных от сервера.', style: TextStyle(color: _muted, height: 1.5)),
+              const SizedBox(height: 14),
+              const _InfoPill(icon: Icons.info_outline, text: 'Планируемый объём не отображается'),
+            ] else ...[
+              Text(connectedProfile.name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              Text('${connectedProfile.protocol.label}  •  ${connectedProfile.host}:${connectedProfile.port}', style: const TextStyle(color: _muted)),
+              const SizedBox(height: 14),
+              const _InfoPill(icon: Icons.sync_problem_rounded, text: 'Соединение ещё не проверено — объём диска пока неизвестен'),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 24),
+        const Text('БЫСТРЫЙ ДОСТУП', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+        const SizedBox(height: 13),
+        const Row(children: [
+          Expanded(child: _ActionTile(icon: Icons.folder_open_rounded, title: 'Мои файлы', color: _cyan)),
+          SizedBox(width: 12),
+          Expanded(child: _ActionTile(icon: Icons.cloud_upload_rounded, title: 'Загрузить', color: _purple)),
+          SizedBox(width: 12),
+          Expanded(child: _ActionTile(icon: Icons.backup_rounded, title: 'Резервные копии', color: Color(0xFF00E6B8))),
+        ]),
+        const SizedBox(height: 13),
+        const Row(children: [
+          Expanded(child: _ActionTile(icon: Icons.photo_library_outlined, title: 'Фото и видео', color: _purple)),
+          SizedBox(width: 12),
+          Expanded(child: _ActionTile(icon: Icons.calendar_month_rounded, title: 'Расписание', color: _cyan)),
+          SizedBox(width: 12),
+          Expanded(child: _ActionTile(icon: Icons.monitor_heart_outlined, title: 'Мониторинг', color: Color(0xFF00E6B8))),
+        ]),
+        const SizedBox(height: 22),
+        _NeonPanel(child: Row(children: [
+          const Icon(Icons.shield_outlined, color: Color(0xFF00E6B8), size: 30),
+          const SizedBox(width: 12),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Состояние системы', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            SizedBox(height: 3),
+            Text('Ожидает проверки подключения', style: TextStyle(color: _muted, fontSize: 12)),
+          ])),
+          const Icon(Icons.equalizer_rounded, color: _purple, size: 30),
+        ])),
+      ]),
+    ]);
+  }
 }
-class QuickCard extends StatelessWidget {
-  final IconData icon; final String label;
-  const QuickCard({super.key, required this.icon, required this.label});
+
+class _GlowOrb extends StatelessWidget {
+  final Color color; final double size;
+  const _GlowOrb({required this.color, required this.size});
   @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12), decoration: BoxDecoration(color: const Color(0xFF1A222E), borderRadius: BorderRadius.circular(18)), child: Column(children: [Icon(icon, size: 27, color: const Color(0xFF61DCCB)), const SizedBox(height: 9), Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))]));
+  Widget build(BuildContext context) => IgnorePointer(child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color.withValues(alpha: .16), color.withValues(alpha: 0)]))));
+}
+class _NeonPanel extends StatelessWidget {
+  final Widget child;
+  const _NeonPanel({required this.child});
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(23),
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B2438), Color(0xFF071321), Color(0xFF111126)]),
+      border: Border.all(color: _cyan.withValues(alpha: .55), width: 1.1),
+      boxShadow: [BoxShadow(color: _cyan.withValues(alpha: .08), blurRadius: 22, spreadRadius: 1), BoxShadow(color: _purple.withValues(alpha: .07), blurRadius: 24, offset: const Offset(8, 8))],
+    ), child: child,
+  );
+}
+class _InfoPill extends StatelessWidget {
+  final IconData icon; final String text;
+  const _InfoPill({required this.icon, required this.text});
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(13)), child: Row(children: [Icon(icon, color: Colors.orangeAccent, size: 19), const SizedBox(width: 9), Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 12)))]));
+}
+class _ActionTile extends StatelessWidget {
+  final IconData icon; final String title; final Color color;
+  const _ActionTile({required this.icon, required this.title, required this.color});
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 112),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+    decoration: BoxDecoration(color: const Color(0xFF081827), borderRadius: BorderRadius.circular(17), border: Border.all(color: color.withValues(alpha: .48)), boxShadow: [BoxShadow(color: color.withValues(alpha: .07), blurRadius: 14)]),
+    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(icon, size: 29, color: color), const SizedBox(height: 9),
+      Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2)),
+    ]),
+  );
 }
 class SimplePage extends StatelessWidget {
   final String title; final IconData icon; final String message;
   const SimplePage({super.key, required this.title, required this.icon, required this.message});
   @override
-  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 58, color: const Color(0xFF61DCCB)), const SizedBox(height: 18), Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 10), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, height: 1.5))])));
+  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: _NeonPanel(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 58, color: _cyan), const SizedBox(height: 18), Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 10), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.5))]))));
 }
 
 class SettingsPage extends StatelessWidget {
   final List<StorageProfile> profiles; final VoidCallback onAdd; final ValueChanged<int> onDelete;
   const SettingsPage({super.key, required this.profiles, required this.onAdd, required this.onDelete});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(22), children: [
-    const SizedBox(height: 18), const Text('Настройки', style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 22), const Text('Сетевые подключения', style: TextStyle(color: Color(0xFF61DCCB), fontWeight: FontWeight.w700)),
-    const SizedBox(height: 8), const Text('Добавляйте несколько серверов и выбирайте подходящий протокол.', style: TextStyle(color: Colors.white60)),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
+    const SizedBox(height: 12), const Text('Настройки', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 22), const Text('СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', style: TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+    const SizedBox(height: 8), const Text('Добавляйте несколько серверов и выбирайте подходящий протокол.', style: TextStyle(color: _muted)),
     const SizedBox(height: 14),
-    ...profiles.asMap().entries.map((e) => Card(color: const Color(0xFF1A222E), child: ListTile(leading: Icon(e.value.protocol.icon, color: const Color(0xFF61DCCB)), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
-    OutlinedButton.icon(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Добавить подключение')),
-    const SizedBox(height: 20), const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined), title: Text('Безопасность'), subtitle: Text('Пароли пока не сохраняются; поля авторизации будут подключены к защищённому хранилищу.')),
-    const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline), title: Text('Home Cloud'), subtitle: Text('Менеджер подключений • предварительная версия')),
+    ...profiles.asMap().entries.map((e) => Card(color: _panel, child: ListTile(leading: Icon(e.value.protocol.icon, color: _cyan), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
+    FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Добавить подключение')),
+    const SizedBox(height: 20), const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: _cyan), title: Text('Безопасность'), subtitle: Text('Пароли пока не сохраняются; защищённое хранение подключим отдельно.')),
+    const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: _purple), title: Text('Home Cloud'), subtitle: Text('Dark Tech • предварительная версия')),
   ]);
 }
 
@@ -186,7 +299,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
     body: Form(key: formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
       const Text('Протокол', style: TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      DropdownButtonFormField<StorageProtocol>(value: protocol, decoration: const InputDecoration(border: OutlineInputBorder()), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
+      DropdownButtonFormField<StorageProtocol>(initialValue: protocol, decoration: const InputDecoration(labelText: 'Протокол'), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
       const SizedBox(height: 14),
       _field(name, 'Название подключения'), _field(host, 'Адрес сервера / IP', hint: 'Например, 192.168.31.1'),
       _field(port, 'Порт', keyboard: TextInputType.number),
@@ -195,11 +308,11 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
       _field(username, 'Имя пользователя', required: false),
       if (protocol == StorageProtocol.sftp) ...[
         const SizedBox(height: 14),
-        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: 'SHA256 fingerprint сервера', hintText: 'SHA256:…', border: OutlineInputBorder()), autocorrect: false, enableSuggestions: false),
+        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: 'SHA256 fingerprint сервера', hintText: 'SHA256:…'), autocorrect: false, enableSuggestions: false),
         const SizedBox(height: 8),
-        const Text('Защита SFTP: при первом подключении приложение покажет отпечаток ключа и отклонит соединение. Сверьте его с отпечатком, полученным независимо от администратора или самого сервера. Только после проверки вставьте SHA256 fingerprint сюда. При изменении ключа соединение будет заблокировано.', style: TextStyle(color: Colors.orangeAccent, height: 1.45)),
+        const Text('Сверьте отпечаток ключа SFTP независимо с администратором или самим сервером. Не принимайте неизвестный ключ автоматически.', style: TextStyle(color: Colors.orangeAccent, height: 1.45)),
       ],
-      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (используется для проверки)', border: OutlineInputBorder())),
+      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (используется для проверки)')),
       const SizedBox(height: 14),
       OutlinedButton.icon(
         onPressed: testing ? null : () async {
@@ -207,13 +320,9 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
           setState(() => testing = true);
           try {
             final files = await CloudStorageService().testAndList(CloudConnection(
-              protocol: CloudProtocol.values.byName(protocol.name),
-              host: host.text.trim(),
-              port: int.tryParse(port.text.trim()) ?? protocol.defaultPort,
-              username: username.text.trim(),
-              password: password.text,
-              path: share.text.trim(),
-              expectedHostFingerprint: hostFingerprint.text.trim(),
+              protocol: CloudProtocol.values.byName(protocol.name), host: host.text.trim(),
+              port: int.tryParse(port.text.trim()) ?? protocol.defaultPort, username: username.text.trim(),
+              password: password.text, path: share.text.trim(), expectedHostFingerprint: hostFingerprint.text.trim(),
             ));
             if (!mounted) return;
             await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
@@ -226,13 +335,10 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
           } catch (e) {
             if (!mounted) return;
             await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-              title: const Text('Не удалось подключиться'),
-              content: Text(e.toString()),
+              title: const Text('Не удалось подключиться'), content: Text(e.toString()),
               actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно'))],
             ));
-          } finally {
-            if (mounted) setState(() => testing = false);
-          }
+          } finally { if (mounted) setState(() => testing = false); }
         },
         icon: testing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.wifi_tethering),
         label: Text(testing ? 'Проверяем соединение…' : 'Проверить подключение и открыть папку'),
@@ -243,8 +349,8 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
         Navigator.pop(context, StorageProfile(name: name.text.trim(), host: host.text.trim(), port: port.text.trim(), share: share.text.trim(), username: username.text.trim(), protocol: protocol, hostFingerprint: hostFingerprint.text.trim()));
       }, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить профиль')),
       const SizedBox(height: 12),
-      const Text('На этом этапе сохраняются параметры подключения. Кнопка проверки выполняет реальное подключение и чтение списка папки. Передача файлов и постоянный файловый менеджер будут следующим этапом.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
+      const Text('Сейчас проверяется соединение и читается список папки. Передача файлов и получение реальной ёмкости диска будут отдельными этапами.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
     ])),
   );
-  Widget _field(TextEditingController c, String label, {String? hint, TextInputType? keyboard, bool required = true}) => Padding(padding: const EdgeInsets.only(top: 14), child: TextFormField(controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()), validator: required ? (v) => v == null || v.trim().isEmpty ? 'Заполните это поле' : null : null));
+  Widget _field(TextEditingController c, String label, {String? hint, TextInputType? keyboard, bool required = true}) => Padding(padding: const EdgeInsets.only(top: 14), child: TextFormField(controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: label, hintText: hint), validator: required ? (v) => v == null || v.trim().isEmpty ? 'Заполните это поле' : null : null));
 }
