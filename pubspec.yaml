@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   shared_preferences: ^2.5.3
   flutter_secure_storage: ^10.0.0
   dart_smb2: ^0.8.1
