@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -339,6 +343,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
   String currentDirectory = '';
   bool loading = false;
   String? error;
+  String? downloadingPath;
+  int downloadReceived = 0;
+  int? downloadTotal;
 
   String _profileKey(StorageProfile p) =>
       '\${p.protocol.name}|\${p.host}|\${p.port}|\${p.share}|\${p.username}';
@@ -394,6 +401,78 @@ class _FileManagerPageState extends State<FileManagerPage> {
       setState(() { entries = []; error = e.toString().replaceFirst('Bad state: ', ''); });
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+
+  Future<void> _downloadEntry(RemoteFileEntry entry) async {
+    final p = widget.profile;
+    if (p == null || entry.isDirectory || downloadingPath != null) return;
+    setState(() {
+      downloadingPath = entry.path;
+      downloadReceived = 0;
+      downloadTotal = entry.sizeBytes;
+    });
+    File? temporary;
+    try {
+      final password = await _secure.read(key: _credentialKey(p));
+      if (password == null) {
+        throw StateError('Пароль профиля не найден. Проверьте подключение в настройках.');
+      }
+      final tempDirectory = await getTemporaryDirectory();
+      temporary = File('\${tempDirectory.path}/homecloud-\${DateTime.now().microsecondsSinceEpoch}.download');
+      await _service.downloadFile(
+        CloudConnection(
+          protocol: CloudProtocol.values.byName(p.protocol.name),
+          host: p.host,
+          port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+          username: p.username,
+          password: password,
+          path: p.share,
+          expectedHostFingerprint: p.hostFingerprint,
+        ),
+        remotePath: entry.path,
+        destinationPath: temporary.path,
+        expectedSizeBytes: entry.sizeBytes,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            downloadReceived = received;
+            downloadTotal = total;
+          });
+        },
+      );
+      if (!mounted) return;
+      final savedUri = await FilePicker.saveFileFromStream(
+        fileName: entry.name,
+        data: temporary.openRead().map((chunk) => Uint8List.fromList(chunk)),
+        mimeType: 'application/octet-stream',
+        dialogTitle: 'Сохранить файл на телефон',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(savedUri == null
+              ? 'Сохранение отменено.'
+              : 'Файл «\${entry.name}» сохранён на телефон.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось скачать файл: \${e.toString().replaceFirst('Bad state: ', '')}')),
+      );
+    } finally {
+      if (temporary != null && await temporary.exists()) {
+        await temporary.delete();
+      }
+      if (mounted) {
+        setState(() {
+          downloadingPath = null;
+          downloadReceived = 0;
+          downloadTotal = null;
+        });
+      }
     }
   }
 
@@ -530,20 +609,45 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Text(entry.isDirectory ? 'Папка' : _formatSize(entry.sizeBytes),
                       style: const TextStyle(color: _muted, fontSize: 10)),
                   ])),
-                  if (entry.isDirectory) const Icon(Icons.chevron_right_rounded, color: _muted),
+                  if (entry.isDirectory)
+                    const Icon(Icons.chevron_right_rounded, color: _muted)
+                  else
+                    IconButton(
+                      tooltip: 'Скачать файл на телефон',
+                      onPressed: downloadingPath == null ? () => _downloadEntry(entry) : null,
+                      icon: downloadingPath == entry.path
+                          ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: _cyan))
+                          : const Icon(Icons.download_rounded, color: _cyan),
+                    ),
                 ]),
               ),
             )),
           ])),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: _FileActionCard(icon: Icons.download_rounded, label: 'Скачать', tint: _cyan)),
-          const SizedBox(width: 12),
-          Expanded(child: _FileActionCard(icon: Icons.upload_rounded, label: 'Добавить файл', tint: _purple)),
-        ]),
+        if (downloadingPath != null) ...[
+          const SizedBox(height: 8),
+          _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('СКАЧИВАНИЕ ФАЙЛА', style: TextStyle(color: _cyan, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: downloadTotal != null && downloadTotal! > 0
+                  ? (downloadReceived / downloadTotal!).clamp(0.0, 1.0)
+                  : null,
+              color: _cyan,
+              backgroundColor: Colors.white12,
+            ),
+            const SizedBox(height: 6),
+            Text(downloadTotal == null
+                ? 'Получено ${downloadReceived} байт'
+                : '${downloadReceived} / ${downloadTotal} байт',
+              style: const TextStyle(color: _muted, fontSize: 11)),
+          ])),
+        ],
         const SizedBox(height: 14),
-        const _InfoPill(icon: Icons.lock_outline_rounded,
-          text: 'Сейчас доступен только безопасный просмотр. Скачивание и добавление файлов подключим отдельным этапом.'),
+        const _InfoPill(icon: Icons.download_done_rounded,
+          text: 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.'),
+        const SizedBox(height: 10),
+        const _FileActionCard(icon: Icons.upload_rounded, label: 'Добавить файл', tint: _purple),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
