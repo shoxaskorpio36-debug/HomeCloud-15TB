@@ -48,17 +48,6 @@ jobs:
           cache: true
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name homecloud15tb .
-      - name: Install Android SDK 37 and configure compile SDK
-        run: |
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-          s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 37")
-          p.write_text(s)
-          PY
       - name: Configure Java core library desugaring
         run: |
           python3 - <<'PY'
