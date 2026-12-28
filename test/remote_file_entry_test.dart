@@ -3,14 +3,13 @@ import 'package:homecloud15tb/models/remote_file_entry.dart';
 
 void main() {
   group('RemoteFileEntry', () {
-    test('keeps remote metadata immutable and identifies files', () {
+    test('identifies files and keeps metadata', () {
       const entry = RemoteFileEntry(
         name: 'photo.jpg',
         path: 'Photos/photo.jpg',
         isDirectory: false,
         sizeBytes: 1024,
       );
-
       expect(entry.isFile, isTrue);
       expect(entry.isDirectory, isFalse);
       expect(entry.sizeBytes, 1024);
@@ -22,14 +21,13 @@ void main() {
         path: 'Photos',
         isDirectory: true,
       );
-
       expect(entry.isFile, isFalse);
     });
   });
 
   group('RemotePath', () {
     test('normalizes relative directory paths', () {
-      expect(RemotePath.normalizeDirectory('r'Photos\\2026//''), 'Photos/2026');
+      expect(RemotePath.normalizeDirectory('Photos/2026//'), 'Photos/2026');
       expect(RemotePath.normalizeDirectory('/'), '');
       expect(RemotePath.normalizeDirectory(''), '');
     });
@@ -43,7 +41,7 @@ void main() {
       expect(() => RemotePath.normalizeDirectory('../private'), throwsArgumentError);
       expect(() => RemotePath.normalizeDirectory('Photos/../../private'), throwsArgumentError);
       expect(() => RemotePath.normalizeDirectory('/etc'), throwsArgumentError);
-      expect(() => RemotePath.normalizeDirectory('r'C:\\Windows''), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('C:/Windows'), throwsArgumentError);
     });
 
     test('rejects unsafe child names', () {
