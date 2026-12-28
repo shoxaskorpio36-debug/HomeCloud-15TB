@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
+import 'models/upload_category.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -18,11 +19,42 @@ String _credentialKey(StorageProfile p) => 'hc_password_${p.protocol.name}_${p.h
 
 void main() => runApp(const HomeCloudApp());
 
-class HomeCloudApp extends StatelessWidget {
+String _tr(BuildContext context, String ru, String en) =>
+    Localizations.localeOf(context).languageCode == 'en' ? en : ru;
+
+class HomeCloudApp extends StatefulWidget {
   const HomeCloudApp({super.key});
+  @override
+  State<HomeCloudApp> createState() => _HomeCloudAppState();
+}
+
+class _HomeCloudAppState extends State<HomeCloudApp> {
+  Locale _locale = const Locale('ru');
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLocale();
+  }
+
+  Future<void> _loadLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    final language = prefs.getString('app_language') ?? 'ru';
+    if (mounted) setState(() => _locale = Locale(language));
+  }
+
+  Future<void> _setLocale(String language) async {
+    final locale = Locale(language);
+    setState(() => _locale = locale);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_language', language);
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
+    locale: _locale,
+    supportedLocales: const [Locale('ru'), Locale('en')],
     title: 'Home Cloud',
     theme: ThemeData(
       brightness: Brightness.dark,
@@ -46,7 +78,7 @@ class HomeCloudApp extends StatelessWidget {
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF17445A))),
       ),
     ),
-    home: const HomeShell(),
+    home: HomeShell(onLanguageChanged: _setLocale),
   );
 }
 
@@ -80,7 +112,8 @@ class StorageProfile {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  final ValueChanged<String> onLanguageChanged;
+  const HomeShell({super.key, required this.onLanguageChanged});
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -693,19 +726,41 @@ class _FileActionCard extends StatelessWidget {
 }
 
 class SettingsPage extends StatelessWidget {
-  final List<StorageProfile> profiles; final VoidCallback onAdd; final ValueChanged<int> onDelete;
-  const SettingsPage({super.key, required this.profiles, required this.onAdd, required this.onDelete});
+  final List<StorageProfile> profiles;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onDelete;
+  final ValueChanged<String> onLanguageChanged;
+  const SettingsPage({super.key, required this.profiles, required this.onAdd, required this.onDelete, required this.onLanguageChanged});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
-    const SizedBox(height: 12), const Text('Настройки', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 22), const Text('СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', style: TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
-    const SizedBox(height: 8), const Text('Добавляйте несколько серверов и выбирайте подходящий протокол.', style: TextStyle(color: _muted)),
-    const SizedBox(height: 14),
-    ...profiles.asMap().entries.map((e) => Card(color: _panel, child: ListTile(leading: Icon(e.value.protocol.icon, color: _cyan), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
-    FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Добавить подключение')),
-    const SizedBox(height: 20), const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: _cyan), title: Text('Безопасность'), subtitle: Text('Пароли хранятся в защищённом хранилище Android.')),
-    const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: _purple), title: Text('Home Cloud'), subtitle: Text('Dark Tech • предварительная версия')),
-  ]);
+  Widget build(BuildContext context) {
+    final language = Localizations.localeOf(context).languageCode;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      const SizedBox(height: 12),
+      Text(_tr(context, 'Настройки', 'Settings'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 22),
+      Text(_tr(context, 'ЯЗЫК ПРИЛОЖЕНИЯ', 'APP LANGUAGE'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: language == 'en' ? 'en' : 'ru',
+        decoration: InputDecoration(labelText: _tr(context, 'Выберите язык', 'Choose language')),
+        items: const [
+          DropdownMenuItem(value: 'ru', child: Text('Русский')),
+          DropdownMenuItem(value: 'en', child: Text('English')),
+        ],
+        onChanged: (value) { if (value != null) onLanguageChanged(value); },
+      ),
+      const SizedBox(height: 22),
+      Text(_tr(context, 'СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', 'NETWORK CONNECTIONS'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      const SizedBox(height: 8),
+      Text(_tr(context, 'Добавляйте несколько серверов и выбирайте подходящий протокол.', 'Add multiple servers and choose the connection you need.'), style: const TextStyle(color: _muted)),
+      const SizedBox(height: 14),
+      ...profiles.asMap().entries.map((e) => Card(color: _panel, child: ListTile(leading: Icon(e.value.protocol.icon, color: _cyan), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
+      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить подключение', 'Add connection'))),
+      const SizedBox(height: 20),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.shield_outlined, color: _cyan), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline, color: _purple), title: const Text('Home Cloud'), subtitle: Text(_tr(context, 'Dark Tech • предварительная версия', 'Dark Tech • preview version'))),
+    ]);
+  }
 }
 
 class AddConnectionPage extends StatefulWidget {
