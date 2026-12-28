@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
@@ -54,6 +55,7 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
     debugShowCheckedModeBanner: false,
     locale: _locale,
     supportedLocales: const [Locale('ru'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Home Cloud',
     theme: ThemeData(
       brightness: Brightness.dark,
