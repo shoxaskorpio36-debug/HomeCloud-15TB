@@ -680,6 +680,15 @@ class _FileManagerPageState extends State<FileManagerPage> {
           text: _tr(context, 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.', 'To download a file, tap the arrow beside it. Files on the network drive are never modified.')),
         const SizedBox(height: 10),
         _FileActionCard(icon: Icons.upload_rounded, label: _tr(context, 'Добавить файл', 'Add file'), tint: _purple),
+        const SizedBox(height: 10),
+        _InfoPill(
+          icon: Icons.auto_awesome_rounded,
+          text: _tr(
+            context,
+            'Автосортировка при загрузке: фото → Фото, видео → Видео, документы → Документы. Будут использоваться только уже существующие папки — приложение не создаёт и не изменяет папки.',
+            'Automatic upload sorting: photos → Photos, videos → Videos, documents → Documents. Only folders that already exist will be used — the app will not create or modify folders.',
+          ),
+        ),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
