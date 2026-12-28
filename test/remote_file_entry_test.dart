@@ -29,7 +29,7 @@ void main() {
 
   group('RemotePath', () {
     test('normalizes relative directory paths', () {
-      expect(RemotePath.normalizeDirectory('Photos\\\\2026//'), 'Photos/2026');
+      expect(RemotePath.normalizeDirectory('r'Photos\\2026//''), 'Photos/2026');
       expect(RemotePath.normalizeDirectory('/'), '');
       expect(RemotePath.normalizeDirectory(''), '');
     });
@@ -43,7 +43,7 @@ void main() {
       expect(() => RemotePath.normalizeDirectory('../private'), throwsArgumentError);
       expect(() => RemotePath.normalizeDirectory('Photos/../../private'), throwsArgumentError);
       expect(() => RemotePath.normalizeDirectory('/etc'), throwsArgumentError);
-      expect(() => RemotePath.normalizeDirectory('C:\\\\Windows'), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('r'C:\\Windows''), throwsArgumentError);
     });
 
     test('rejects unsafe child names', () {
