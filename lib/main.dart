@@ -104,7 +104,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(profile: profiles.isEmpty ? null : profiles.last),
-      SimplePage(title: 'Файлы', icon: Icons.folder_open_rounded, message: profiles.isEmpty ? 'Сначала добавьте сетевое хранилище в настройках.' : 'Профиль сохранён. Полноценный просмотр и управление файлами подключим следующим этапом.'),
+      FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       const SimplePage(title: 'Фото и видео', icon: Icons.photo_library_outlined, message: 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.'),
       const SimplePage(title: 'Загрузка', icon: Icons.cloud_upload_outlined, message: 'Очередь передач пока пуста.'),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }),
@@ -321,6 +321,129 @@ class SimplePage extends StatelessWidget {
   const SimplePage({super.key, required this.title, required this.icon, required this.message});
   @override
   Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: _NeonPanel(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 58, color: _cyan), const SizedBox(height: 18), Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 10), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.5))]))));
+}
+
+
+class FileManagerPage extends StatelessWidget {
+  final StorageProfile? profile;
+  const FileManagerPage({super.key, required this.profile});
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = profile != null;
+    return Stack(children: [
+      const Positioned(top: -100, right: -110, child: _GlowOrb(color: _purple, size: 250)),
+      const Positioned(bottom: 80, left: -150, child: _GlowOrb(color: _cyan, size: 250)),
+      ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 28), children: [
+        Row(children: [
+          const Icon(Icons.folder_special_rounded, color: _cyan, size: 30),
+          const SizedBox(width: 11),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Файловый менеджер', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            SizedBox(height: 2),
+            Text('БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.15)),
+          ])),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: _purple.withValues(alpha: .5))),
+            child: const Icon(Icons.tune_rounded, color: _purple),
+          ),
+        ]),
+        const SizedBox(height: 22),
+        _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.dns_rounded, color: _cyan, size: 22),
+            const SizedBox(width: 9),
+            const Text('ТЕКУЩЕЕ ХРАНИЛИЩЕ', style: TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.15, fontSize: 11)),
+            const Spacer(),
+            Icon(Icons.circle, size: 8, color: connected ? Colors.orangeAccent : Colors.orangeAccent),
+            const SizedBox(width: 6),
+            Text(connected ? 'ПРОФИЛЬ' : 'НЕТ ПРОФИЛЯ', style: const TextStyle(color: Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+          ]),
+          const SizedBox(height: 13),
+          Text(connected ? profile!.name : 'Хранилище не выбрано', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(connected ? '${profile!.protocol.label}  •  ${profile!.host}:${profile!.port}' : 'Добавьте сетевое подключение в разделе «Настройки».',
+            style: const TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 15),
+          Container(
+            height: 42, padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(12), border: Border.all(color: _cyan.withValues(alpha: .25))),
+            child: Row(children: [
+              const Icon(Icons.home_rounded, color: _cyan, size: 18),
+              const SizedBox(width: 8),
+              const Text('Корневая папка', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const Spacer(),
+              Icon(Icons.chevron_right_rounded, color: _muted.withValues(alpha: .8)),
+            ]),
+          ),
+        ])),
+        const SizedBox(height: 18),
+        Row(children: [
+          Expanded(child: _FileActionCard(icon: Icons.download_rounded, label: 'Скачать', tint: _cyan)),
+          const SizedBox(width: 12),
+          Expanded(child: _FileActionCard(icon: Icons.upload_rounded, label: 'Добавить файл', tint: _purple)),
+        ]),
+        const SizedBox(height: 18),
+        _NeonPanel(child: Column(children: [
+          Container(
+            width: 76, height: 76,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: _cyan.withValues(alpha: .07), border: Border.all(color: _cyan.withValues(alpha: .35)),
+              boxShadow: [BoxShadow(color: _cyan.withValues(alpha: .08), blurRadius: 22)]),
+            child: const Icon(Icons.folder_open_rounded, size: 39, color: _cyan),
+          ),
+          const SizedBox(height: 15),
+          const Text('Просмотр файлов готовится', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(
+            connected
+              ? 'Подключение и безопасный просмотр содержимого будут включены следующим этапом. Сейчас этот экран — единая визуальная основа файлового менеджера.'
+              : 'Сначала добавьте сетевое хранилище. После этого здесь появятся папки и файлы.',
+            textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.5, fontSize: 12),
+          ),
+          const SizedBox(height: 17),
+          const _InfoPill(icon: Icons.lock_outline_rounded, text: 'Только просмотр, скачивание и добавление новых файлов'),
+        ])),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF101A2A), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFB44BFF).withValues(alpha: .35))),
+          child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.shield_rounded, color: _purple, size: 22),
+            SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Защита оригиналов', style: TextStyle(fontWeight: FontWeight.bold)),
+              SizedBox(height: 4),
+              Text('В приложении не будет удаления, переименования, перемещения или перезаписи существующих файлов.', style: TextStyle(color: _muted, fontSize: 11, height: 1.45)),
+            ])),
+          ]),
+        ),
+      ]),
+    ]);
+  }
+}
+
+class _FileActionCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color tint;
+  const _FileActionCard({required this.icon, required this.label, required this.tint});
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    decoration: BoxDecoration(
+      color: const Color(0xFF081827), borderRadius: BorderRadius.circular(17),
+      border: Border.all(color: tint.withValues(alpha: .48)),
+      boxShadow: [BoxShadow(color: tint.withValues(alpha: .06), blurRadius: 14)],
+    ),
+    child: Column(children: [
+      Icon(icon, color: tint, size: 27),
+      const SizedBox(height: 7),
+      Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+      const SizedBox(height: 3),
+      const Text('СЛЕДУЮЩИЙ ЭТАП', style: TextStyle(color: _muted, fontSize: 8, letterSpacing: .7)),
+    ]),
+  );
 }
 
 class SettingsPage extends StatelessWidget {
