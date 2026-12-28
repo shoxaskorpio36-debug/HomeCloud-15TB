@@ -2,6 +2,12 @@ name: Build HomeCloud Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_apk:
+        description: 'Build a control APK (major milestone only)'
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [ main, master, 'feature/**' ]
 
@@ -31,6 +37,7 @@ jobs:
         run: flutter test --no-pub
 
   build:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_apk) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]')) }}
     needs: verify
     runs-on: ubuntu-latest
     steps:
