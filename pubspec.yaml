@@ -14,6 +14,13 @@ dependencies:
   dart_smb2: ^0.8.1
   webdav_plus: ^1.2.2
   ftpconnect: ^3.0.0
+  file_picker: ^13.6.3
+  workmanager: ^0.10.11
+  connectivity_plus: ^7.3.2
+  flutter_local_notifications: ^23.2.0
+  crypto: ^3.0.6
+  path_provider: ^2.1.5
+  sqflite: ^2.4.2
 
 dev_dependencies:
   flutter_test:
