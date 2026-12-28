@@ -66,6 +66,7 @@ class CloudStorageService {
           client.shutdown();
         }
       case CloudProtocol.sftp:
+        String? observedFingerprint;
         final client = SFTPConnect(
           c.host.trim(),
           port: c.port,
@@ -73,20 +74,26 @@ class CloudStorageService {
           pass: c.password,
           showLog: false,
           timeout: 15,
+          // Never accept an unknown host key. The user must verify the
+          // SHA256 fingerprint independently and pin it in the profile.
           onVerifyHostKey: (type, fingerprint) {
-            final received = utf8.decode(fingerprint).trim();
-            final expected = c.expectedHostFingerprint.trim();
-            if (expected.isEmpty) {
-              throw StateError('Новый ключ SFTP-сервера ($type). SHA256 fingerprint: $received. Подтвердите его по независимому доверенному каналу на самом сервере, затем вставьте это значение в поле «SHA256 fingerprint сервера» и повторите проверку. До подтверждения соединение отклонено.');
-            }
-            if (received != expected) {
-              throw StateError('Ключ SFTP-сервера изменился или не совпадает с сохранённым отпечатком. Ожидался: $expected; получен: $received. Соединение отклонено. Проверьте сервер — не принимайте новый ключ автоматически.');
-            }
-            return true;
+            observedFingerprint = utf8.decode(fingerprint).trim();
+            return observedFingerprint == c.expectedHostFingerprint.trim() &&
+                c.expectedHostFingerprint.trim().isNotEmpty;
           },
         );
         try {
-          await client.connect().timeout(const Duration(seconds: 20));
+          final connected = await client.connect().timeout(const Duration(seconds: 20));
+          if (!connected) {
+            if (observedFingerprint != null) {
+              final expected = c.expectedHostFingerprint.trim();
+              if (expected.isEmpty) {
+                throw StateError('Новый ключ SFTP-сервера. SHA256 fingerprint: $observedFingerprint. Сверьте его с отпечатком, полученным по независимому доверенному каналу (например, непосредственно на сервере). Затем вставьте подтверждённое значение в поле «SHA256 fingerprint сервера» и повторите проверку. До этого соединение заблокировано.');
+              }
+              throw StateError('Ключ SFTP-сервера не совпадает с подтверждённым. Ожидался: $expected; получен: $observedFingerprint. Соединение заблокировано.');
+            }
+            throw StateError('SFTP-сервер отклонил соединение.');
+          }
           final entries = await client.listDirectoryContent(
             c.path.trim().isEmpty ? '.' : c.path.trim(),
           ).timeout(const Duration(seconds: 20));
