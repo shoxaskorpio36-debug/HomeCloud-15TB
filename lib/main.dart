@@ -531,6 +531,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
   @override
   Widget build(BuildContext context) {
     final p = widget.profile;
+    final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
+    final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
+    final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];
+    final documentFolder = UploadCategoryClassifier.classify('sample.pdf').folderNames[categoryNameIndex];
     return Stack(children: [
       const Positioned(top: -100, right: -110, child: _GlowOrb(color: _purple, size: 250)),
       const Positioned(bottom: 80, left: -150, child: _GlowOrb(color: _cyan, size: 250)),
@@ -685,8 +689,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
           icon: Icons.auto_awesome_rounded,
           text: _tr(
             context,
-            'Автосортировка при загрузке: фото → Фото, видео → Видео, документы → Документы. Будут использоваться только уже существующие папки — приложение не создаёт и не изменяет папки.',
-            'Automatic upload sorting: photos → Photos, videos → Videos, documents → Documents. Only folders that already exist will be used — the app will not create or modify folders.',
+            'Автосортировка при загрузке: фото → $photoFolder, видео → $videoFolder, документы → $documentFolder. Будут использоваться только уже существующие папки — приложение не создаёт и не изменяет папки.',
+            'Automatic upload sorting: photos → $photoFolder, videos → $videoFolder, documents → $documentFolder. Only folders that already exist will be used — the app will not create or modify folders.',
           ),
         ),
         const SizedBox(height: 14),
