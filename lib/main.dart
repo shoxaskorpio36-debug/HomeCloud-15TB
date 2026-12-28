@@ -228,7 +228,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 2),
           ShaderMask(shaderCallback: (r) => const LinearGradient(colors: [_cyan, _purple]).createShader(r),
             child: const Text('Home Cloud', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: .5))),
-          const Text(_tr(context, 'Ваше домашнее облако', 'Your personal cloud'), style: TextStyle(color: Colors.white70, fontSize: 14)),
+          Text(_tr(context, 'Ваше домашнее облако', 'Your personal cloud'), style: const TextStyle(color: Colors.white70, fontSize: 14)),
         ])),
         const SizedBox(height: 24),
         _NeonPanel(
@@ -282,7 +282,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 24),
         Text(_tr(context, 'БЫСТРЫЙ ДОСТУП', 'QUICK ACCESS'), style: const TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
         const SizedBox(height: 13),
-        const Row(children: [
+        Row(children: [
           Expanded(child: _ActionTile(icon: Icons.folder_open_rounded, title: _tr(context, 'Мои файлы', 'My files'), color: _cyan)),
           SizedBox(width: 12),
           Expanded(child: _ActionTile(icon: Icons.cloud_upload_rounded, title: _tr(context, 'Загрузить', 'Upload'), color: _purple)),
@@ -290,7 +290,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(child: _ActionTile(icon: Icons.backup_rounded, title: _tr(context, 'Резервные копии', 'Backups'), color: Color(0xFF00E6B8))),
         ]),
         const SizedBox(height: 13),
-        const Row(children: [
+        Row(children: [
           Expanded(child: _ActionTile(icon: Icons.photo_library_outlined, title: _tr(context, 'Фото и видео', 'Photos & videos'), color: _purple)),
           SizedBox(width: 12),
           Expanded(child: _ActionTile(icon: Icons.calendar_month_rounded, title: _tr(context, 'Расписание', 'Schedule'), color: _cyan)),
@@ -301,9 +301,9 @@ class _HomePageState extends State<HomePage> {
         _NeonPanel(child: Row(children: [
           const Icon(Icons.shield_outlined, color: Color(0xFF00E6B8), size: 30),
           const SizedBox(width: 12),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_tr(context, 'Состояние системы', 'System status'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            SizedBox(height: 3),
+            const SizedBox(height: 3),
             Text(_tr(context, 'Ожидает проверки подключения', 'Waiting for connection check'), style: const TextStyle(color: _muted, fontSize: 12)),
           ])),
           const Icon(Icons.equalizer_rounded, color: _purple, size: 30),
@@ -671,7 +671,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             const SizedBox(height: 6),
             Text(downloadTotal == null
                 ? '${_tr(context, 'Получено', 'Received')} ${downloadReceived} ${_tr(context, 'байт', 'bytes')}'
-                : '${downloadReceived} / ${downloadTotal} байт',
+                : '${downloadReceived} / ${downloadTotal} ${_tr(context, 'байт', 'bytes')}',
               style: const TextStyle(color: _muted, fontSize: 11)),
           ])),
         ],
@@ -719,7 +719,7 @@ class _FileActionCard extends StatelessWidget {
       const SizedBox(height: 7),
       Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
       const SizedBox(height: 3),
-      const Text('СЛЕДУЮЩИЙ ЭТАП', style: TextStyle(color: _muted, fontSize: 8, letterSpacing: .7)),
+      Text(_tr(context, 'СЛЕДУЮЩИЙ ЭТАП', 'COMING NEXT'), style: const TextStyle(color: _muted, fontSize: 8, letterSpacing: .7)),
     ]),
   );
 }
