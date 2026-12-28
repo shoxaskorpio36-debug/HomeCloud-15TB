@@ -37,8 +37,8 @@ class TransferTask {
   });
 
   double get progress => totalBytes <= 0
-      ? (status == TransferStatus.completed ? 1 : 0)
-      : (transferredBytes / totalBytes).clamp(0.0, 1.0);
+      ? (status == TransferStatus.completed ? 1.0 : 0.0)
+      : (transferredBytes / totalBytes).clamp(0.0, 1.0).toDouble();
 
   bool get isTerminal => status == TransferStatus.completed ||
       status == TransferStatus.failed || status == TransferStatus.skipped;
