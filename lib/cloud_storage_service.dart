@@ -194,6 +194,7 @@ class CloudStorageService {
 
     final temporaryPath = '$localDestinationPath.homecloud-part-${DateTime.now().microsecondsSinceEpoch}';
     final temporary = File(temporaryPath);
+    var destinationReserved = false;
     if (await temporary.exists()) {
       throw FileSystemException('Не удалось создать временный файл скачивания.', temporaryPath);
     }
@@ -390,6 +391,7 @@ class CloudStorageService {
       // Reserve the destination with exclusive creation first. This prevents
       // replacing an existing local file, even if its name appears mid-transfer.
       await destination.create(exclusive: true);
+      destinationReserved = true;
       RandomAccessFile? output;
       try {
         output = await destination.open(mode: FileMode.writeOnly);
@@ -408,12 +410,8 @@ class CloudStorageService {
       onProgress?.call(receivedBytes, expectedBytes ?? receivedBytes);
       return receivedBytes;
     } catch (_) {
-      if (await destination.exists()) {
-        // Only remove a destination created by this call. The initial
-        // exclusive-create check above guarantees it did not pre-exist.
-        // If a transfer failed before reservation, this file does not exist.
-        final length = await destination.length();
-        if (length == 0) await destination.delete();
+      if (destinationReserved && await destination.exists()) {
+        await destination.delete();
       }
       rethrow;
     } finally {
