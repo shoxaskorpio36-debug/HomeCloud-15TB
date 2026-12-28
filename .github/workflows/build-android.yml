@@ -3,39 +3,51 @@ name: Build HomeCloud Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feature/**' ]
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name homecloud15tb .
-
-      - name: Set Android app display name
-        run: sed -i 's/android:label="homecloud15tb"/android:label="Home Cloud"/' android/app/src/main/AndroidManifest.xml
-
       - name: Get dependencies
         run: flutter pub get
+      - name: Analyze Dart code
+        run: flutter analyze --no-pub
+      - name: Run Flutter tests
+        run: flutter test --no-pub
 
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name homecloud15tb .
+      - name: Set Android app display name
+        run: sed -i 's/android:label="homecloud15tb"/android:label="Home Cloud"/' android/app/src/main/AndroidManifest.xml
+      - name: Get dependencies
+        run: flutter pub get
       - name: Build release APK
         run: flutter build apk --release
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
