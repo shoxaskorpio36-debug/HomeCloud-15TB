@@ -1,0 +1,55 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/models/remote_file_entry.dart';
+
+void main() {
+  group('RemoteFileEntry', () {
+    test('keeps remote metadata immutable and identifies files', () {
+      const entry = RemoteFileEntry(
+        name: 'photo.jpg',
+        path: 'Photos/photo.jpg',
+        isDirectory: false,
+        sizeBytes: 1024,
+      );
+
+      expect(entry.isFile, isTrue);
+      expect(entry.isDirectory, isFalse);
+      expect(entry.sizeBytes, 1024);
+    });
+
+    test('identifies directories', () {
+      const entry = RemoteFileEntry(
+        name: 'Photos',
+        path: 'Photos',
+        isDirectory: true,
+      );
+
+      expect(entry.isFile, isFalse);
+    });
+  });
+
+  group('RemotePath', () {
+    test('normalizes relative directory paths', () {
+      expect(RemotePath.normalizeDirectory('Photos\\\\2026//'), 'Photos/2026');
+      expect(RemotePath.normalizeDirectory('/'), '');
+      expect(RemotePath.normalizeDirectory(''), '');
+    });
+
+    test('builds safe child paths', () {
+      expect(RemotePath.child('Photos/2026', 'new.jpg'), 'Photos/2026/new.jpg');
+      expect(RemotePath.child('', 'new.jpg'), 'new.jpg');
+    });
+
+    test('rejects absolute paths and traversal', () {
+      expect(() => RemotePath.normalizeDirectory('../private'), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('Photos/../../private'), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('/etc'), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('C:\\\\Windows'), throwsArgumentError);
+    });
+
+    test('rejects unsafe child names', () {
+      expect(() => RemotePath.child('Photos', '../photo.jpg'), throwsArgumentError);
+      expect(() => RemotePath.child('Photos', 'folder/photo.jpg'), throwsArgumentError);
+      expect(() => RemotePath.child('Photos', ''), throwsArgumentError);
+    });
+  });
+}
