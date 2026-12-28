@@ -1,0 +1,101 @@
+enum TransferKind { upload, download, backupPhoto, backupVideo, backupDocument }
+enum TransferStatus { queued, running, paused, retrying, completed, failed, skipped }
+
+class TransferTask {
+  final String id;
+  final String profileId;
+  final String sourcePath;
+  final String remotePath;
+  final String fileName;
+  final TransferKind kind;
+  final TransferStatus status;
+  final int totalBytes;
+  final int transferredBytes;
+  final int attempts;
+  final int maxAttempts;
+  final String? error;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? completedAt;
+
+  const TransferTask({
+    required this.id,
+    required this.profileId,
+    required this.sourcePath,
+    required this.remotePath,
+    required this.fileName,
+    required this.kind,
+    required this.status,
+    required this.totalBytes,
+    this.transferredBytes = 0,
+    this.attempts = 0,
+    this.maxAttempts = 3,
+    this.error,
+    required this.createdAt,
+    required this.updatedAt,
+    this.completedAt,
+  });
+
+  double get progress => totalBytes <= 0
+      ? (status == TransferStatus.completed ? 1 : 0)
+      : (transferredBytes / totalBytes).clamp(0.0, 1.0);
+
+  bool get isTerminal => status == TransferStatus.completed ||
+      status == TransferStatus.failed || status == TransferStatus.skipped;
+
+  TransferTask copyWith({
+    TransferStatus? status,
+    int? transferredBytes,
+    int? attempts,
+    String? error,
+    bool clearError = false,
+    DateTime? updatedAt,
+    DateTime? completedAt,
+  }) => TransferTask(
+    id: id,
+    profileId: profileId,
+    sourcePath: sourcePath,
+    remotePath: remotePath,
+    fileName: fileName,
+    kind: kind,
+    status: status ?? this.status,
+    totalBytes: totalBytes,
+    transferredBytes: transferredBytes ?? this.transferredBytes,
+    attempts: attempts ?? this.attempts,
+    maxAttempts: maxAttempts,
+    error: clearError ? null : (error ?? this.error),
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? DateTime.now(),
+    completedAt: completedAt ?? this.completedAt,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'profileId': profileId, 'sourcePath': sourcePath,
+    'remotePath': remotePath, 'fileName': fileName, 'kind': kind.name,
+    'status': status.name, 'totalBytes': totalBytes,
+    'transferredBytes': transferredBytes, 'attempts': attempts,
+    'maxAttempts': maxAttempts, 'error': error,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'completedAt': completedAt?.toIso8601String(),
+  };
+
+  factory TransferTask.fromJson(Map<String, Object?> json) => TransferTask(
+    id: json['id'] as String,
+    profileId: json['profileId'] as String,
+    sourcePath: json['sourcePath'] as String,
+    remotePath: json['remotePath'] as String,
+    fileName: json['fileName'] as String,
+    kind: TransferKind.values.byName(json['kind'] as String),
+    status: TransferStatus.values.byName(json['status'] as String),
+    totalBytes: (json['totalBytes'] as num).toInt(),
+    transferredBytes: (json['transferredBytes'] as num?)?.toInt() ?? 0,
+    attempts: (json['attempts'] as num?)?.toInt() ?? 0,
+    maxAttempts: (json['maxAttempts'] as num?)?.toInt() ?? 3,
+    error: json['error'] as String?,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
+    completedAt: json['completedAt'] == null
+        ? null : DateTime.parse(json['completedAt'] as String),
+  );
+}
