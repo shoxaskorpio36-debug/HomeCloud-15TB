@@ -784,24 +784,24 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   void changeProtocol(StorageProtocol? p) { if (p == null) return; setState(() { protocol = p; port.text = p.defaultPort.toString(); }); }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Новое подключение')),
+    appBar: AppBar(title: Text(_tr(context, 'Новое подключение', 'New connection'))),
     body: Form(key: formKey, child: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('Протокол', style: TextStyle(fontWeight: FontWeight.bold)),
+      Text(_tr(context, 'Протокол', 'Protocol'), style: const TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      DropdownButtonFormField<StorageProtocol>(initialValue: protocol, decoration: const InputDecoration(labelText: 'Протокол'), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
+      DropdownButtonFormField<StorageProtocol>(initialValue: protocol, decoration: const InputDecoration(labelText: _tr(context, 'Протокол', 'Protocol')), items: StorageProtocol.values.map((p) => DropdownMenuItem(value: p, child: Row(children: [Icon(p.icon, size: 20), const SizedBox(width: 10), Text(p.label)]))).toList(), onChanged: changeProtocol),
       const SizedBox(height: 14),
-      _field(name, 'Название подключения'), _field(host, 'Адрес сервера / IP', hint: 'Например, 192.168.31.1'),
-      _field(port, 'Порт', keyboard: TextInputType.number),
-      if (protocol == StorageProtocol.smb) _field(share, 'Общая папка / Share', hint: 'Имя SMB-ресурса'),
-      if (protocol != StorageProtocol.smb) _field(share, 'Путь / каталог', hint: 'Например, / или /remote.php/webdav'),
-      _field(username, 'Имя пользователя', required: false),
+      _field(name, _tr(context, 'Название подключения', 'Connection name')), _field(host, _tr(context, 'Адрес сервера / IP', 'Server address / IP'), hint: 'e.g. 192.168.31.1'),
+      _field(port, _tr(context, 'Порт', 'Port'), keyboard: TextInputType.number),
+      if (protocol == StorageProtocol.smb) _field(share, _tr(context, 'Общая папка / Share', 'Shared folder / Share'), hint: _tr(context, 'Имя SMB-ресурса', 'SMB share name')),
+      if (protocol != StorageProtocol.smb) _field(share, _tr(context, 'Путь / каталог', 'Path / directory'), hint: 'e.g. / or /remote.php/webdav'),
+      _field(username, _tr(context, 'Имя пользователя', 'Username'), required: false),
       if (protocol == StorageProtocol.sftp) ...[
         const SizedBox(height: 14),
-        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: 'SHA256 fingerprint сервера', hintText: 'SHA256:…'), autocorrect: false, enableSuggestions: false),
+        TextFormField(controller: hostFingerprint, decoration: const InputDecoration(labelText: _tr(context, 'SHA256 fingerprint сервера', 'Server SHA256 fingerprint'), hintText: 'SHA256:…'), autocorrect: false, enableSuggestions: false),
         const SizedBox(height: 8),
-        const Text('Сверьте отпечаток ключа SFTP независимо с администратором или самим сервером. Не принимайте неизвестный ключ автоматически.', style: TextStyle(color: Colors.orangeAccent, height: 1.45)),
+        Text(_tr(context, 'Сверьте отпечаток ключа SFTP независимо с администратором или самим сервером. Не принимайте неизвестный ключ автоматически.', 'Verify the SFTP host key fingerprint independently with the administrator or server. Never trust an unknown key automatically.'), style: const TextStyle(color: Colors.orangeAccent, height: 1.45)),
       ],
-      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Пароль (используется для проверки)')),
+      TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: _tr(context, 'Пароль (используется для проверки)', 'Password (used for connection test)'))),
       const SizedBox(height: 14),
       OutlinedButton.icon(
         onPressed: testing ? null : () async {
@@ -815,22 +815,22 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
             ));
             if (!mounted) return;
             await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-              title: const Text('Подключение успешно'),
+              title: Text(_tr(context, 'Подключение успешно', 'Connection successful')),
               content: SizedBox(width: double.maxFinite, child: files.isEmpty
-                ? const Text('Соединение установлено. Папка пуста.')
+                ? Text(_tr(context, 'Соединение установлено. Папка пуста.', 'Connected successfully. The folder is empty.'))
                 : ListView(shrinkWrap: true, children: files.take(40).map((x) => ListTile(dense: true, leading: const Icon(Icons.insert_drive_file_outlined), title: Text(x))).toList())),
-              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_tr(context, 'Закрыть', 'Close')))],
             ));
           } catch (e) {
             if (!mounted) return;
             await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-              title: const Text('Не удалось подключиться'), content: Text(e.toString()),
-              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно'))],
+              title: Text(_tr(context, 'Не удалось подключиться', 'Connection failed')), content: Text(e.toString()),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_tr(context, 'Понятно', 'OK')))],
             ));
           } finally { if (mounted) setState(() => testing = false); }
         },
         icon: testing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.wifi_tethering),
-        label: Text(testing ? 'Проверяем соединение…' : 'Проверить подключение и открыть папку'),
+        label: Text(testing ? _tr(context, 'Проверяем соединение…', 'Testing connection…') : _tr(context, 'Проверить подключение и открыть папку', 'Test connection and open folder')),
       ),
       const SizedBox(height: 18),
       FilledButton.icon(onPressed: () async {
@@ -839,10 +839,10 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
         await const FlutterSecureStorage().write(key: _credentialKey(profile), value: password.text);
         if (!mounted) return;
         Navigator.pop(context, profile);
-      }, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить профиль')),
+      }, icon: const Icon(Icons.save_outlined), label: Text(_tr(context, 'Сохранить профиль', 'Save profile'))),
       const SizedBox(height: 12),
-      const Text('Сейчас проверяется соединение и читается список папки. Передача файлов и получение реальной ёмкости диска будут отдельными этапами.', style: TextStyle(color: Colors.orangeAccent, height: 1.5)),
+      Text(_tr(context, 'Сейчас проверяется соединение и читается список папки. Передача файлов и получение реальной ёмкости диска будут отдельными этапами.', 'The connection and folder listing are tested now. File transfers and actual drive capacity are being added in separate stages.'), style: const TextStyle(color: Colors.orangeAccent, height: 1.5)),
     ])),
   );
-  Widget _field(TextEditingController c, String label, {String? hint, TextInputType? keyboard, bool required = true}) => Padding(padding: const EdgeInsets.only(top: 14), child: TextFormField(controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: label, hintText: hint), validator: required ? (v) => v == null || v.trim().isEmpty ? 'Заполните это поле' : null : null));
+  Widget _field(TextEditingController c, String label, {String? hint, TextInputType? keyboard, bool required = true}) => Padding(padding: const EdgeInsets.only(top: 14), child: TextFormField(controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: label, hintText: hint), validator: required ? (v) => v == null || v.trim().isEmpty ? _tr(context, 'Заполните это поле', 'This field is required') : null : null));
 }
