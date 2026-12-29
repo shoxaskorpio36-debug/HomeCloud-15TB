@@ -68,6 +68,20 @@ void main() {
       expect(restored.map((item) => item.transferId), ['upload-2']);
     });
 
+    test('serializes concurrent upserts from separate store instances', () async {
+      final firstStore = UploadResumeCheckpointStore();
+      final secondStore = UploadResumeCheckpointStore();
+      await Future.wait([
+        firstStore.upsert(checkpoint(id: 'parallel-1')),
+        secondStore.upsert(checkpoint(id: 'parallel-2')),
+      ]);
+      final restored = await firstStore.load();
+      expect(
+        restored.map((item) => item.transferId).toSet(),
+        {'parallel-1', 'parallel-2'},
+      );
+    });
+
     test('rejects duplicate IDs instead of persisting ambiguous state', () async {
       final store = UploadResumeCheckpointStore();
       await expectLater(
