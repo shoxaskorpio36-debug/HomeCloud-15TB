@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:crypto/crypto.dart';
 import 'package:dart_smb2/dart_smb2.dart';
 import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
@@ -26,15 +25,6 @@ class StorageCapacity {
   final int availableBytes;
   const StorageCapacity({required this.totalBytes, required this.freeBytes, required this.availableBytes});
   int get usedBytes => totalBytes > freeBytes ? totalBytes - freeBytes : 0;
-}
-
-class _SingleDigestSink implements Sink<Digest> {
-  Digest? _value;
-  Digest get digest => _value ?? (throw StateError('Хеш не был рассчитан.'));
-  @override
-  void add(Digest value) { _value = value; }
-  @override
-  void close() {}
 }
 
 class CloudStorageService {
