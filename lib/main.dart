@@ -447,6 +447,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
   Future<void> _uploadFile() async {
     final p = widget.profile;
     if (p == null || uploading || downloadingPath != null) return;
+    if (p.protocol != StorageProtocol.smb) {
+      _showUploadMessage(_tr(context,
+        'Загрузка пока доступна только для SMB-подключений.',
+        'Uploads are currently available only for SMB connections.'));
+      return;
+    }
 
     final selected = await FilePicker.pickFile(type: FileType.any);
     if (!mounted || selected == null) return;
@@ -891,7 +897,7 @@ class _FileActionCard extends StatelessWidget {
       const SizedBox(height: 7),
       Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
       const SizedBox(height: 3),
-      Text(_tr(context, 'СЛЕДУЮЩИЙ ЭТАП', 'COMING NEXT'), style: const TextStyle(color: _muted, fontSize: 8, letterSpacing: .7)),
+      Text(_tr(context, 'НАЖМИТЕ ДЛЯ ВЫБОРА', 'TAP TO CHOOSE'), style: const TextStyle(color: _muted, fontSize: 8, letterSpacing: .7)),
     ]),
   );
 }
