@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:homecloud15tb/models/transfer_task.dart';
 import 'package:homecloud15tb/services/transfer_queue_manager.dart';
+import 'package:homecloud15tb/services/transfer_queue_store.dart';
+
+class _MemoryTransferQueueStore extends TransferQueueStore {
+  List<TransferTask> _tasks = [];
+
+  @override
+  Future<List<TransferTask>> load() async => List<TransferTask>.from(_tasks);
+
+  @override
+  Future<void> save(List<TransferTask> tasks) async {
+    _tasks = List<TransferTask>.from(tasks);
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    _tasks.removeWhere((task) => task.id == id);
+  }
+}
 
 void main() {
   setUp(() {
@@ -80,13 +98,14 @@ void main() {
 
 
   test('app restart recovers running tasks as paused without losing progress', () async {
-    final firstManager = TransferQueueManager();
+    final store = _MemoryTransferQueueStore();
+    final firstManager = TransferQueueManager(store: store);
     await firstManager.enqueue(task());
     await firstManager.markRunning('task-1');
     await firstManager.updateProgress('task-1', 400);
 
     // A new manager instance represents a fresh app process after restart.
-    final afterRestart = TransferQueueManager();
+    final afterRestart = TransferQueueManager(store: store);
     final recovered = (await afterRestart.recoverInterruptedTasks()).single;
     expect(recovered.status, TransferStatus.paused);
     expect(recovered.transferredBytes, 400);
