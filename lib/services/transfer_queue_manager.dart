@@ -99,6 +99,40 @@ class TransferQueueManager {
     await _store.save([...tasks, task]);
   });
 
+  /// Atomically starts the highest-priority task among those that currently
+  /// have registered executors. Unregistered queued tasks cannot block the
+  /// dispatcher, and selection plus state transition happen in one serialized
+  /// operation to avoid a race between nextQueuedTask() and markRunning().
+  Future<TransferTask?> markNextRunning({required Set<String> eligibleIds}) =>
+      _serialized(() async {
+        final tasks = await _store.load();
+        final running = tasks.where((item) =>
+          item.status == TransferStatus.running
+        ).length;
+        if (running >= maxConcurrentTransfers) return null;
+
+        final pending = tasks.where((item) =>
+          (item.status == TransferStatus.queued ||
+           item.status == TransferStatus.retrying) &&
+          eligibleIds.contains(item.id)
+        ).toList()..sort(_comparePending);
+        if (pending.isEmpty) return null;
+
+        final task = pending.first;
+        if (task.attempts >= task.maxAttempts) {
+          throw StateError('Исчерпано число попыток передачи.');
+        }
+        final updated = task.copyWith(
+          status: TransferStatus.running,
+          attempts: task.attempts + 1,
+          clearError: true,
+        );
+        final index = tasks.indexWhere((item) => item.id == task.id);
+        tasks[index] = updated;
+        await _store.save(tasks);
+        return updated;
+      });
+
   Future<TransferTask> markRunning(String id) => _serialized(() async {
     final task = await _require(id);
     final tasks = await _store.load();
