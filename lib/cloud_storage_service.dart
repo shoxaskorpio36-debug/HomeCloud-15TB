@@ -222,7 +222,7 @@ class CloudStorageService {
         if (expectedSizeBytes != null && remoteSize != expectedSizeBytes) {
           throw StateError('Размер исходного файла изменился. Возобновление остановлено для защиты от повреждения.');
         }
-        return await ResumableDownloadWriter.download(
+        final downloaded = await ResumableDownloadWriter.download(
           partialFile: partial,
           remoteSize: remoteSize,
           readRemote: ({required int offset, required int length}) =>
@@ -230,6 +230,15 @@ class CloudStorageService {
                   .timeout(const Duration(minutes: 2)),
           onProgress: onProgress,
         );
+        // Detect a remote file whose size changed while the transfer was running.
+        // Keep the local partial for inspection/retry; never modify the remote file.
+        if (remote.size != remoteSize) {
+          throw StateError(
+            'Размер исходного файла изменился во время скачивания. '
+            'Результат не принят, локальная частичная копия сохранена.',
+          );
+        }
+        return downloaded;
       } finally {
         await remote.close();
       }
