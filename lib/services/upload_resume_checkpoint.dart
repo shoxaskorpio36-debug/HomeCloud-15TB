@@ -65,6 +65,15 @@ class UploadResumeCheckpoint {
     final hasControlCharacters = finalFileName.codeUnits.any(
       (unit) => unit < 0x20 || unit == 0x7f,
     );
+    final hasUnsafeShareName = shareName.isEmpty ||
+        shareName == '.' ||
+        shareName == '..' ||
+        shareName.contains('/') ||
+        shareName.contains(String.fromCharCode(92)) ||
+        shareName.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
+    final hasUnsafeRemoteDirectory = remoteDirectory.contains(String.fromCharCode(92)) ||
+        remoteDirectory.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
+        remoteDirectory.split('/').any((segment) => segment == '.' || segment == '..');
     final safeFinalName = finalFileName.isNotEmpty &&
         finalFileName != '.' &&
         finalFileName != '..' &&
@@ -74,7 +83,8 @@ class UploadResumeCheckpoint {
     return safeId.hasMatch(transferId) &&
         profileId.trim().isNotEmpty &&
         hostFingerprint.trim().isNotEmpty &&
-        shareName.trim().isNotEmpty &&
+        !hasUnsafeShareName &&
+        !hasUnsafeRemoteDirectory &&
         safeFinalName &&
         stagingFileName == stagingNameFor(transferId) &&
         sourcePath.trim().isNotEmpty &&
