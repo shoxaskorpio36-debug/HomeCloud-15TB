@@ -119,9 +119,10 @@ class TransferQueueManager {
         return updated;
       });
 
-  /// Re-queues a paused/failed job from byte zero. True byte-level resume is
-  /// deliberately not claimed until each protocol supports safe partial files.
-  Future<TransferTask> retryFromStart(String id) => _serialized(() async {
+  /// Re-queues a paused/failed job while preserving its verified byte progress.
+  /// The transfer executor must validate the saved partial data before appending;
+  /// the persisted counter alone is never proof that the partial file is valid.
+  Future<TransferTask> retry(String id) => _serialized(() async {
     final task = await _require(id);
     if (task.status != TransferStatus.paused &&
         task.status != TransferStatus.failed) {
@@ -129,14 +130,17 @@ class TransferQueueManager {
     }
     final updated = task.copyWith(
       status: TransferStatus.queued,
-      transferredBytes: 0,
       attempts: 0,
       clearError: true,
-      completedAt: null,
+      clearCompletedAt: true,
     );
     await _replace(updated);
     return updated;
   });
+
+  /// Backward-compatible alias. Despite the historical name, progress is kept.
+  @Deprecated('Use retry(); this method no longer resets transfer progress.')
+  Future<TransferTask> retryFromStart(String id) => retry(id);
 
   Future<void> remove(String id) => _serialized(() async {
     final tasks = await _store.load();
