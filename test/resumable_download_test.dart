@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -263,6 +264,39 @@ void main() {
       expect(progress.first, 13);
       expect(progress.last, remote.length);
       expect(progress, orderedEquals(progress.toList()..sort()));
+      expect(await partial.readAsBytes(), remote);
+    });
+
+    test('rejects a second writer targeting the same partial file', () async {
+      final remote = <int>[1, 2, 3, 4];
+      final readStarted = Completer<void>();
+      final releaseRead = Completer<void>();
+
+      final firstDownload = ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 4,
+        readRemote: ({required int offset, required int length}) async {
+          if (!readStarted.isCompleted) readStarted.complete();
+          await releaseRead.future;
+          return remote.sublist(offset, offset + length);
+        },
+      );
+
+      await readStarted.future;
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remote.length,
+          chunkSize: 4,
+          readRemote: ({required int offset, required int length}) async =>
+              remote.sublist(offset, offset + length),
+        ),
+        throwsStateError,
+      );
+
+      releaseRead.complete();
+      await firstDownload;
       expect(await partial.readAsBytes(), remote);
     });
 
