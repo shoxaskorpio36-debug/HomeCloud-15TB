@@ -639,7 +639,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
       activeTaskId = sha256.convert(utf8.encode(
         'download|${_profileKey(p)}|${entry.path}',
       )).toString();
-      final existingTask = (await queue.list()).where((task) => task.id == activeTaskId).firstOrNull;
+      TransferTask? existingTask;
+      for (final task in await queue.list()) {
+        if (task.id == activeTaskId) { existingTask = task; break; }
+      }
       if (existingTask == null) {
         await queue.enqueue(TransferTask(
           id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
