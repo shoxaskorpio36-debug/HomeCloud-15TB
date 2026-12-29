@@ -71,6 +71,7 @@ void main() {
     });
 
     test('hashes an empty prefix consistently', () async {
+      await partial.create();
       final localHash = await ResumeIntegrity.hashLocalPrefix(partial, 0);
       final remoteHash = await ResumeIntegrity.hashRemotePrefix(
         ({required int offset, required int length}) async => <int>[],
@@ -80,15 +81,15 @@ void main() {
     });
 
     test('rejects invalid lengths and chunk sizes', () async {
-      expect(
-        () => ResumeIntegrity.hashRemotePrefix(
+      await expectLater(
+        ResumeIntegrity.hashRemotePrefix(
           ({required int offset, required int length}) async => <int>[],
           -1,
         ),
         throwsArgumentError,
       );
-      expect(
-        () => ResumeIntegrity.hashRemotePrefix(
+      await expectLater(
+        ResumeIntegrity.hashRemotePrefix(
           ({required int offset, required int length}) async => <int>[],
           1,
           chunkSize: 0,
