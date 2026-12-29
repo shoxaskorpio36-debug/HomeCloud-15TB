@@ -10,6 +10,11 @@ import 'resume_integrity.dart';
 class ResumableDownloadWriter {
   ResumableDownloadWriter._();
 
+  // A logical transfer must have only one writer for its partial file.
+  // This in-process guard prevents duplicate queue entries or UI actions from
+  // interleaving appends and corrupting the saved byte offset.
+  static final Set<String> _activePartialPaths = <String>{};
+
   static Future<File> download({
     required File partialFile,
     required int remoteSize,
@@ -17,7 +22,15 @@ class ResumableDownloadWriter {
     void Function(int received, int? total)? onProgress,
     int chunkSize = ResumeIntegrity.defaultChunkSize,
   }) async {
-    if (remoteSize < 0) {
+    final lockKey = partialFile.absolute.path;
+    if (!_activePartialPaths.add(lockKey)) {
+      throw StateError(
+        'Для этого временного файла уже выполняется другая передача.',
+      );
+    }
+
+    try {
+      if (remoteSize < 0) {
       throw ArgumentError.value(remoteSize, 'remoteSize');
     }
     if (chunkSize <= 0) {
@@ -103,6 +116,9 @@ class ResumableDownloadWriter {
       );
     }
 
-    return partialFile;
+      return partialFile;
+    } finally {
+      _activePartialPaths.remove(lockKey);
+    }
   }
 }
