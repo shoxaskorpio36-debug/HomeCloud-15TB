@@ -670,12 +670,15 @@ class _FileManagerPageState extends State<FileManagerPage> {
       currentDirectory = '';
       entries = [];
       error = null;
+      showingCachedListing = false;
+      cachedListingAt = null;
       _loadDirectory();
     }
   }
 
   Future<void> _loadDirectory({String? directory}) async {
     final requestId = ++_loadRequestId;
+    final previousDirectory = currentDirectory;
     var loadedCachedSnapshot = false;
     final p = widget.profile;
     if (p == null) {
@@ -700,6 +703,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
           entries = RemoteFileEntry.sortForDisplay(cached.entries);
           showingCachedListing = true;
           cachedListingAt = cached.fetchedAt;
+        });
+      } else if (target != previousDirectory) {
+        setState(() {
+          currentDirectory = target;
+          entries = [];
+          showingCachedListing = false;
+          cachedListingAt = null;
         });
       }
     } catch (cacheError) {
@@ -741,7 +751,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
       setState(() {
         error = e.toString().replaceFirst('Bad state: ', '');
         // Only a snapshot loaded for this exact directory may be shown as stale.
-        showingCachedListing = loadedCachedSnapshot;
+        showingCachedListing = loadedCachedSnapshot ||
+            (entries.isNotEmpty && previousDirectory == target);
       });
     } finally {
       if (mounted && requestId == _loadRequestId) setState(() => loading = false);
