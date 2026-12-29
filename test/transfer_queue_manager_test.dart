@@ -118,6 +118,33 @@ void main() {
     expect(secondRead.transferredBytes, 400);
   });
 
+  test('unknown-size transfers preserve measured bytes through completion', () async {
+    final manager = TransferQueueManager();
+    final now = DateTime.utc(2026, 12, 29);
+    await manager.enqueue(TransferTask(
+      id: 'unknown-size',
+      profileId: 'nas',
+      sourcePath: '/phone/unknown.bin',
+      remotePath: '/unknown.bin',
+      fileName: 'unknown.bin',
+      kind: TransferKind.download,
+      status: TransferStatus.queued,
+      totalBytes: 0,
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    await manager.markRunning('unknown-size');
+    final progress = await manager.updateProgress('unknown-size', 7340032);
+    expect(progress.transferredBytes, 7340032);
+    expect(progress.progress, 0);
+
+    final completed = await manager.complete('unknown-size');
+    expect(completed.status, TransferStatus.completed);
+    expect(completed.transferredBytes, 7340032);
+    expect(completed.progress, 1);
+  });
+
   test('running task cannot be removed', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
