@@ -201,6 +201,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                     if (task.kind == TransferKind.download &&
                         (task.status == TransferStatus.paused ||
                          task.status == TransferStatus.failed ||
+                         task.status == TransferStatus.retrying ||
                          task.status == TransferStatus.queued)) ...[
                       const SizedBox(height: 10),
                       Align(
