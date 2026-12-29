@@ -622,6 +622,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
     });
     File? temporary;
     String? activeTaskId;
+    // Serialize persisted progress writes so completion cannot overtake the
+    // final byte-offset update when the app is interrupted.
+    Future<void> progressWrites = Future<void>.value();
     final queue = TransferQueueManager();
     try {
       final password = await _secure.read(key: _credentialKey(p));
@@ -688,10 +691,15 @@ class _FileManagerPageState extends State<FileManagerPage> {
             downloadTotal = total;
           });
           if (entry.sizeBytes != null) {
-            unawaited(queue.updateProgress(taskId, received).then<void>((_) {}).catchError((_) {}));
+            progressWrites = progressWrites.then(
+              (_) => queue.updateProgress(taskId, received),
+            );
           }
         },
       );
+      // Wait until every reported offset has been durably saved before
+      // changing the task to completed.
+      await progressWrites;
       await queue.complete(activeTaskId);
       if (!mounted) return;
       final savedUri = await FilePicker.saveFileFromStream(
