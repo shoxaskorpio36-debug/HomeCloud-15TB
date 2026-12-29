@@ -213,7 +213,7 @@ class TransferDispatcher {
       // A scheduling/storage failure must not leave registered tasks waiting
       // forever. Keep already-running executors untouched; release only tasks
       // that have not started so callers can safely attach them again later.
-      final pendingIds = _executors.keys
+      final pendingIds = <String>{..._executors.keys, ..._controlledExecutors.keys}
           .where((id) => !_active.contains(id))
           .toList();
       for (final id in pendingIds) {
