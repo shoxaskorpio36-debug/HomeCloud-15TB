@@ -33,9 +33,7 @@ class BackupPlanner {
     if (profileId.trim().isEmpty) {
       throw ArgumentError.value(profileId, 'profileId', 'Профиль обязателен.');
     }
-    if (remotePath.trim().isEmpty) {
-      throw ArgumentError.value(remotePath, 'remotePath', 'Путь назначения обязателен.');
-    }
+    _validateRemoteFilePath(remotePath);
 
     final verified = await manifest.contains(
       profileId: profileId,
@@ -52,6 +50,24 @@ class BackupPlanner {
           ? BackupDecision.alreadyVerified
           : BackupDecision.needsUpload,
     );
+  }
+
+
+  static void _validateRemoteFilePath(String value) {
+    final path = value.trim();
+    final segments = path.split('/').where((segment) => segment.isNotEmpty);
+    if (path.isEmpty ||
+        path.contains(String.fromCharCode(92)) ||
+        path.codeUnits.any((unit) => unit < 32 || unit == 127) ||
+        segments.isEmpty ||
+        segments.any((segment) => segment == '.' || segment == '..') ||
+        path.endsWith('/')) {
+      throw ArgumentError.value(
+        value,
+        'remotePath',
+        'Путь назначения должен указывать на безопасное имя файла.',
+      );
+    }
   }
 
   /// Evaluates a batch sequentially to keep database access predictable and
