@@ -1240,8 +1240,18 @@ class _FileManagerPageState extends State<FileManagerPage> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
                 child: Row(children: [
-                  Icon(entry.isDirectory ? Icons.folder_rounded : Icons.insert_drive_file_outlined,
-                    color: entry.isDirectory ? _cyan : _purple, size: 25),
+                  Icon(
+                    entry.isDirectory ? Icons.folder_rounded : switch (entry.kind) {
+                      RemoteFileKind.image => Icons.image_outlined,
+                      RemoteFileKind.video => Icons.video_file_outlined,
+                      RemoteFileKind.audio => Icons.audio_file_outlined,
+                      RemoteFileKind.document => Icons.description_outlined,
+                      RemoteFileKind.archive => Icons.folder_zip_outlined,
+                      RemoteFileKind.other => Icons.insert_drive_file_outlined,
+                    },
+                    color: entry.isDirectory ? _cyan : _purple,
+                    size: 25,
+                  ),
                   const SizedBox(width: 11),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
