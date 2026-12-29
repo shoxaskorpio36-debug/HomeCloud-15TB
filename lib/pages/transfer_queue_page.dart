@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/transfer_task.dart';
 import '../services/transfer_queue_manager.dart';
+import '../theme/app_theme.dart';
 
 const _panel = Color(0xFF071727);
 const _cyan = Color(0xFF00D9F5);
@@ -266,10 +267,19 @@ class _QueuePanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: _panel,
+      color: Theme.of(context).extension<AppThemePalette>()?.surface ?? _panel,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: _cyan.withValues(alpha: .24)),
-      boxShadow: [BoxShadow(color: _cyan.withValues(alpha: .035), blurRadius: 16)],
+      border: Border.all(
+        color: (Theme.of(context).extension<AppThemePalette>()?.outline ?? _cyan)
+            .withValues(alpha: .8),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: (Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan)
+              .withValues(alpha: .035),
+          blurRadius: 16,
+        ),
+      ],
     ),
     child: child,
   );
