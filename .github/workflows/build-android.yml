@@ -46,7 +46,7 @@ jobs:
           - group: Device identity and folder bindings
             test_files: test/backup_device_identity_store_test.dart test/backup_folder_binding_store_test.dart
           - group: Backup manifest and hashing
-            test_files: test/backup_manifest_entry_test.dart test/backup_file_hasher_test.dart
+            test_files: test/backup_manifest_entry_test.dart test/backup_manifest_migration_test.dart test/backup_file_hasher_test.dart
           - group: Backup planning and scheduling
             test_files: test/backup_planner_test.dart test/backup_queue_scheduler_test.dart
           - group: Automatic backup policy
