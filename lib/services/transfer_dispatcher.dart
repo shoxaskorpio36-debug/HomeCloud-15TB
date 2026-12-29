@@ -41,18 +41,35 @@ class TransferDispatcher {
       throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
     }
 
-    final completer = Completer<void>();
-    _executors[task.id] = execute;
-    _completion[task.id] = completer;
+    await queue.enqueue(task);
+    return attach(task.id, execute: execute);
+  }
 
-    try {
-      await queue.enqueue(task);
-    } catch (_) {
-      _executors.remove(task.id);
-      _completion.remove(task.id);
-      rethrow;
+  /// Attaches an executor to an already-persisted queued/retrying task.
+  ///
+  /// This is used when the user resumes a saved transfer: the existing task
+  /// and its verified byte offset stay intact instead of creating a duplicate.
+  Future<void> attach(
+    String taskId, {
+    required TransferExecutor execute,
+  }) async {
+    if (_executors.containsKey(taskId) || _completion.containsKey(taskId)) {
+      throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
     }
 
+    final existing = (await queue.list()).where((task) => task.id == taskId);
+    if (existing.isEmpty) {
+      throw StateError('Сохранённая задача передачи не найдена.');
+    }
+    final task = existing.first;
+    if (task.status != TransferStatus.queued &&
+        task.status != TransferStatus.retrying) {
+      throw StateError('Задачу сначала нужно поставить в очередь.');
+    }
+
+    final completer = Completer<void>();
+    _executors[taskId] = execute;
+    _completion[taskId] = completer;
     _requestPump();
     return completer.future;
   }
