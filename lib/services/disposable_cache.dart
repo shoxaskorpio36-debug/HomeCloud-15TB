@@ -79,7 +79,7 @@ class DisposableCache {
         entries: List.unmodifiable(entries),
         fetchedAt: fetchedAt,
         isStale: _clock().toUtc().isBefore(fetchedAt) ||
-            _clock().toUtc().difference(fetchedAt) > listingTtl,
+            _clock().toUtc().difference(fetchedAt) >= listingTtl,
       );
     } on FormatException {
       await file.delete();
