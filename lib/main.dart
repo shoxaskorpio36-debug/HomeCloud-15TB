@@ -23,7 +23,20 @@ const _purple = Color(0xFFB44BFF);
 const _muted = Color(0xFF9CB3C8);
 String _credentialKey(StorageProfile p) => 'hc_password_${p.protocol.name}_${p.host}_${p.port}_${p.share}_${p.username}';
 
-void main() => runApp(const HomeCloudApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Recover persisted transfers before the UI can start a new operation.
+  // This prevents a fresh transfer from racing startup recovery.
+  try {
+    await TransferQueueManager().recoverInterruptedTasks();
+  } catch (error, stackTrace) {
+    debugPrint('Home Cloud transfer queue recovery failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+
+  runApp(const HomeCloudApp());
+}
 
 String _tr(BuildContext context, String ru, String en) =>
     Localizations.localeOf(context).languageCode == 'en' ? en : ru;
@@ -41,16 +54,6 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
   void initState() {
     super.initState();
     _loadLocale();
-    _recoverInterruptedTransfers();
-  }
-
-  Future<void> _recoverInterruptedTransfers() async {
-    try {
-      await TransferQueueManager().recoverInterruptedTasks();
-    } catch (error, stackTrace) {
-      debugPrint('Home Cloud transfer queue recovery failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
   }
 
   Future<void> _loadLocale() async {
