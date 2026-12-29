@@ -3,7 +3,20 @@ import 'package:homecloud15tb/models/remote_file_entry.dart';
 
 void main() {
   group('RemoteFileEntry', () {
-    test('identifies files and keeps metadata', () {
+  
+  test('classifies common remote file types without reading file content', () {
+    RemoteFileEntry entry(String name) => RemoteFileEntry(
+      name: name, path: name, isDirectory: false,
+    );
+    expect(entry('PHOTO.JPEG').kind, RemoteFileKind.image);
+    expect(entry('movie.mkv').kind, RemoteFileKind.video);
+    expect(entry('voice.ogg').kind, RemoteFileKind.audio);
+    expect(entry('report.PDF').kind, RemoteFileKind.document);
+    expect(entry('backup.7z').kind, RemoteFileKind.archive);
+    expect(entry('unknown.bin').kind, RemoteFileKind.other);
+  });
+
+  test('identifies files and keeps metadata', () {
       const entry = RemoteFileEntry(
         name: 'photo.jpg',
         path: 'Photos/photo.jpg',
