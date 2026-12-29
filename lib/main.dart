@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
+import 'models/transfer_task.dart';
 import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
 
@@ -158,7 +160,7 @@ class _HomeShellState extends State<HomeShell> {
       HomePage(profile: profiles.isEmpty ? null : profiles.last),
       FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
-      SimplePage(title: _tr(context, 'Загрузка', 'Transfers'), icon: Icons.cloud_upload_outlined, message: _tr(context, 'Очередь передач пока пуста.', 'The transfer queue is currently empty.')),
+      const TransferQueuePage(),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
     return Scaffold(
@@ -489,6 +491,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
     });
 
     File? stagedFile;
+    String? activeTaskId;
+    final queue = TransferQueueManager();
     try {
       File? localFile = selected.path == null ? null : File(selected.path!);
       if (localFile == null || !await localFile.exists()) {
@@ -545,6 +549,16 @@ class _FileManagerPageState extends State<FileManagerPage> {
           'A file with this name already exists. Rename the file on your phone.'));
       }
 
+      activeTaskId = sha256.convert(utf8.encode(
+        'upload|${_profileKey(p)}|${targetFolder.path}/${selected.name}',
+      )).toString();
+      await queue.enqueue(TransferTask(
+        id: activeTaskId!, profileId: _profileKey(p), sourcePath: localFile.path,
+        remotePath: '${targetFolder.path}/${selected.name}', fileName: selected.name,
+        kind: TransferKind.upload, status: TransferStatus.queued,
+        totalBytes: selectedSize, createdAt: DateTime.now(), updatedAt: DateTime.now(),
+      ));
+      await queue.markRunning(activeTaskId!);
       await _service.uploadNewFile(
         connection,
         localFile: localFile,
@@ -556,8 +570,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             uploadSent = sent;
             uploadTotal = total;
           });
+          unawaited(queue.updateProgress(activeTaskId!, sent).catchError((_) => throw StateError('Queue progress save failed')));
         },
       ).timeout(const Duration(minutes: 31));
+      await queue.complete(activeTaskId!);
 
       if (!mounted) return;
       _showUploadMessage(_tr(context,
@@ -565,6 +581,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
         'File "${selected.name}" uploaded to "$folderName".'));
       await _loadDirectory();
     } catch (e) {
+      if (activeTaskId != null) {
+        try { await queue.fail(activeTaskId!, e.toString()); } catch (_) {}
+      }
       if (!mounted) return;
       _showUploadMessage('${_tr(context, 'Загрузка не выполнена: ', 'Upload failed: ')}${e.toString().replaceFirst('Bad state: ', '')}');
     } finally {
@@ -597,6 +616,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
       downloadTotal = entry.sizeBytes;
     });
     File? temporary;
+    String? activeTaskId;
+    final queue = TransferQueueManager();
     try {
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
@@ -614,6 +635,16 @@ class _FileManagerPageState extends State<FileManagerPage> {
         final tempDirectory = await getTemporaryDirectory();
         temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
       }
+      activeTaskId = sha256.convert(utf8.encode(
+        'download|${_profileKey(p)}|${entry.path}',
+      )).toString();
+      await queue.enqueue(TransferTask(
+        id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
+        remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
+        status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
+        createdAt: DateTime.now(), updatedAt: DateTime.now(),
+      ));
+      await queue.markRunning(activeTaskId!);
       await _service.downloadFile(
         CloudConnection(
           protocol: CloudProtocol.values.byName(p.protocol.name),
@@ -634,8 +665,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
             downloadReceived = received;
             downloadTotal = total;
           });
+          if (entry.sizeBytes != null) {
+            unawaited(queue.updateProgress(activeTaskId!, received).catchError((_) => throw StateError('Queue progress save failed')));
+          }
         },
       );
+      await queue.complete(activeTaskId!);
       if (!mounted) return;
       final savedUri = await FilePicker.saveFileFromStream(
         fileName: entry.name,
@@ -656,6 +691,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
         ),
       );
     } catch (e) {
+      if (activeTaskId != null) {
+        try { await queue.fail(activeTaskId!, e.toString()); } catch (_) {}
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${_tr(context, 'Не удалось скачать файл: ', 'Download failed: ')}${e.toString().replaceFirst('Bad state: ', '')}')),
