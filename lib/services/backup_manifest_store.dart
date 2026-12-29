@@ -5,10 +5,11 @@ import 'package:sqflite/sqflite.dart';
 import '../models/backup_manifest_entry.dart';
 
 /// Persistent index of files whose remote upload has been independently
-/// verified. A source is considered backed up only for the exact content hash,
-/// size and destination; names and timestamps are never used as proof.
+/// verified. Entries are isolated by storage profile as well as device source,
+/// content hash and destination path.
 abstract interface class BackupManifestRepository {
   Future<bool> contains({
+    required String profileId,
     required String sourceId,
     required String sha256,
     required int sizeBytes,
@@ -28,39 +29,64 @@ class BackupManifestStore implements BackupManifestRepository {
     final directory = await getApplicationSupportDirectory();
     final database = await openDatabase(
       p.join(directory.path, _databaseName),
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE $_table (
-            source_id TEXT NOT NULL,
-            sha256 TEXT NOT NULL,
-            size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
-            remote_path TEXT NOT NULL,
-            verified_at TEXT NOT NULL,
-            PRIMARY KEY(source_id, sha256, remote_path)
-          )
-        ''');
-        await db.execute(
-          'CREATE INDEX backup_manifest_source ON $_table(source_id)',
-        );
+        await _createTable(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          // Old rows cannot be safely assigned to a storage profile. Preserve
+          // them under an empty legacy profile so they never suppress a backup
+          // on any real profile; new records are profile-scoped.
+          await db.execute('DROP INDEX IF EXISTS backup_manifest_source');
+          await db.execute(
+            'ALTER TABLE $_table RENAME TO ${_table}_legacy',
+          );
+          await _createTable(db);
+          await db.execute('''
+            INSERT INTO $_table
+              (profile_id, source_id, sha256, size_bytes, remote_path, verified_at)
+            SELECT '', source_id, sha256, size_bytes, remote_path, verified_at
+            FROM ${_table}_legacy
+          ''');
+          await db.execute('DROP TABLE ${_table}_legacy');
+        }
       },
     );
     return BackupManifestStore._(database);
   }
 
-  /// Exact match only. A changed file hash is a new backup candidate.
+  static Future<void> _createTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $_table (
+        profile_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+        remote_path TEXT NOT NULL,
+        verified_at TEXT NOT NULL,
+        PRIMARY KEY(profile_id, source_id, sha256, remote_path)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX backup_manifest_profile_source ON $_table(profile_id, source_id)',
+    );
+  }
+
+  /// Exact match only, scoped to one storage profile.
   Future<bool> contains({
+    required String profileId,
     required String sourceId,
     required String sha256,
     required int sizeBytes,
     required String remotePath,
   }) async {
-    _validate(sourceId, sha256, sizeBytes, remotePath);
+    _validate(profileId, sourceId, sha256, sizeBytes, remotePath);
     final rows = await _database.query(
       _table,
       columns: const ['size_bytes'],
-      where: 'source_id = ? AND sha256 = ? AND remote_path = ?',
-      whereArgs: [sourceId, sha256.toLowerCase(), remotePath],
+      where: 'profile_id = ? AND source_id = ? AND sha256 = ? AND remote_path = ?',
+      whereArgs: [profileId, sourceId, sha256.toLowerCase(), remotePath],
       limit: 1,
     );
     return rows.isNotEmpty && rows.first['size_bytes'] == sizeBytes;
@@ -71,7 +97,13 @@ class BackupManifestStore implements BackupManifestRepository {
   Future<void> recordVerified(BackupManifestEntry entry, {
     required bool remoteContentVerified,
   }) async {
-    _validate(entry.sourceId, entry.sha256, entry.sizeBytes, entry.remotePath);
+    _validate(
+      entry.profileId,
+      entry.sourceId,
+      entry.sha256,
+      entry.sizeBytes,
+      entry.remotePath,
+    );
     if (!remoteContentVerified) {
       throw StateError(
         'Нельзя записать файл в индекс до проверки содержимого на сервере.',
@@ -96,13 +128,18 @@ class BackupManifestStore implements BackupManifestRepository {
   Future<void> close() => _database.close();
 
   static void _validate(
+    String profileId,
     String sourceId,
     String sha256,
     int sizeBytes,
     String remotePath,
   ) {
-    if (sourceId.trim().isEmpty || remotePath.trim().isEmpty) {
-      throw ArgumentError('Идентификатор источника и путь назначения обязательны.');
+    if (profileId.trim().isEmpty ||
+        sourceId.trim().isEmpty ||
+        remotePath.trim().isEmpty) {
+      throw ArgumentError(
+        'Идентификатор профиля, источника и путь назначения обязательны.',
+      );
     }
     if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(sha256)) {
       throw ArgumentError('Ожидается SHA-256 в виде 64 шестнадцатеричных символов.');
