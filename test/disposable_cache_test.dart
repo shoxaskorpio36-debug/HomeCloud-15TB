@@ -43,6 +43,27 @@ void main() {
     expect(stale.fetchedAt, DateTime.utc(2026, 1, 1));
   });
 
+  test('future-dated listing is treated as stale after clock rollback', () async {
+    await cache.putListing('profile|future', [
+      const RemoteFileEntry(name: 'future.txt', path: 'future.txt', isDirectory: false),
+    ]);
+    now = now.subtract(const Duration(minutes: 1));
+    final result = await cache.getListing('profile|future');
+    expect(result, isNotNull);
+    expect(result!.isStale, isTrue);
+  });
+
+  test('corrupt listing is discarded instead of breaking file manager', () async {
+    await cache.putListing('profile|corrupt', [
+      const RemoteFileEntry(name: 'x', path: 'x', isDirectory: false),
+    ]);
+    final listingDirectory = Directory('${root.path}/listings');
+    final file = listingDirectory.listSync().whereType<File>().single;
+    await file.writeAsString('{invalid-json');
+    expect(await cache.getListing('profile|corrupt'), isNull);
+    expect(await file.exists(), isFalse);
+  });
+
   test('listing keys are isolated', () async {
     await cache.putListing('profile-a|/Photos', [
       const RemoteFileEntry(name: 'a.jpg', path: 'a.jpg', isDirectory: false),
