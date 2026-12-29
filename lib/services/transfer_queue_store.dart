@@ -14,12 +14,25 @@ class TransferQueueStore {
     final raw = prefs.getString(_storageKey);
     if (raw == null || raw.isEmpty) return <TransferTask>[];
     try {
-      final decoded = jsonDecode(raw) as List<dynamic>;
-      return decoded
-          .whereType<Map<String, dynamic>>()
-          .map(TransferTask.fromJson)
-          .toList()
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      final decoded = jsonDecode(raw);
+      if (decoded is! List<dynamic>) {
+        throw const FormatException('Корень очереди должен быть списком.');
+      }
+      final tasks = <TransferTask>[];
+      final ids = <String>{};
+      for (var index = 0; index < decoded.length; index++) {
+        final item = decoded[index];
+        if (item is! Map<String, dynamic>) {
+          throw FormatException('Запись очереди №${index + 1} имеет неверный формат.');
+        }
+        final task = TransferTask.fromJson(item);
+        if (task.id.trim().isEmpty || !ids.add(task.id)) {
+          throw FormatException('Пустой или повторяющийся ID задачи: ${task.id}');
+        }
+        tasks.add(task);
+      }
+      tasks.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      return tasks;
     } on Object catch (error) {
       // Never reinterpret a corrupt persisted queue as an empty queue: a later
       // save could otherwise overwrite recoverable task metadata.
