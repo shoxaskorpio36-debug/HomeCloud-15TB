@@ -68,6 +68,38 @@ class TransferDispatcher {
     }
   }
 
+  /// Enqueues a task whose executor supports cooperative safe-point pausing.
+  Future<void> submitControlled(TransferTask task, {required ControlledTransferExecutor execute}) async {
+    _claim(task.id);
+    try {
+      await queue.enqueue(task);
+      return await _attachClaimed(task.id, controlledExecute: execute);
+    } catch (_) {
+      _registering.remove(task.id);
+      rethrow;
+    }
+  }
+
+  Future<void> attachControlled(String taskId, {required ControlledTransferExecutor execute}) async {
+    _claim(taskId);
+    try {
+      return await _attachClaimed(taskId, controlledExecute: execute);
+    } catch (_) {
+      _registering.remove(taskId);
+      rethrow;
+    }
+  }
+
+  /// A timeout never frees a slot while the executor may still be doing I/O.
+  Future<void> pause(String taskId, {Duration timeout = const Duration(seconds: 30)}) async {
+    if (!_active.contains(taskId)) throw StateError('Для этой задачи нет активного исполнителя.');
+    final control = _controls[taskId];
+    final completion = _completion[taskId];
+    if (control == null || completion == null) throw StateError('Исполнитель не поддерживает безопасную паузу.');
+    control.requestPause();
+    await completion.future.timeout(timeout, onTimeout: () => throw TimeoutException('Исполнитель ещё не достиг безопасной точки. Передача остаётся активной.'));
+  }
+
   /// Attaches an executor to an already-persisted queued/retrying task.
   ///
   /// This is used when the user resumes a saved transfer: the existing task
