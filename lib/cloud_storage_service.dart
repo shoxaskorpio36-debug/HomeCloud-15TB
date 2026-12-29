@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:dart_smb2/dart_smb2.dart';
 import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
@@ -26,6 +27,15 @@ class StorageCapacity {
   int get usedBytes => totalBytes > freeBytes ? totalBytes - freeBytes : 0;
 }
 
+class _SingleDigestSink implements Sink<Digest> {
+  Digest? _value;
+  Digest get digest => _value ?? (throw StateError('Хеш не был рассчитан.'));
+  @override
+  void add(Digest value) { _value = value; }
+  @override
+  void close() {}
+}
+
 class CloudStorageService {
   /// Downloads one remote file to a new local file.
   /// The destination is created exclusively; existing local files are never overwritten.
@@ -34,11 +44,21 @@ class CloudStorageService {
     required String remotePath,
     required String destinationPath,
     int? expectedSizeBytes,
+    String? resumeFilePath,
     void Function(int received, int? total)? onProgress,
   }) async {
     if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
     final safeRemotePath = RemotePath.normalizeDirectory(remotePath);
     if (safeRemotePath.isEmpty) throw ArgumentError('Выберите файл для скачивания');
+    if (resumeFilePath != null) {
+      if (c.protocol != CloudProtocol.smb) {
+        throw UnsupportedError('Возобновление с места обрыва пока реализуется для SMB. Для этого протокола используйте обычное скачивание.');
+      }
+      return _downloadSmbResumable(
+        c, remotePath: safeRemotePath, partialPath: resumeFilePath,
+        expectedSizeBytes: expectedSizeBytes, onProgress: onProgress,
+      );
+    }
 
     final destination = File(destinationPath);
     final parent = destination.parent;
@@ -180,6 +200,131 @@ class CloudStorageService {
     }
   }
 
+
+
+  /// Resumes an SMB download into one app-owned persistent partial file.
+  /// The existing prefix is compared with the current remote prefix before
+  /// appending. The SMB read handle is kept open so a reconnect cannot silently
+  /// switch to a different file at the same path.
+  Future<File> _downloadSmbResumable(
+    CloudConnection c, {
+    required String remotePath,
+    required String partialPath,
+    int? expectedSizeBytes,
+    void Function(int received, int? total)? onProgress,
+  }) async {
+    final partial = File(partialPath);
+    await partial.parent.create(recursive: true);
+    if (!await partial.exists()) await partial.create(exclusive: true);
+
+    final pool = await Smb2Pool.connect(
+      host: c.host.trim(),
+      share: c.path.trim(),
+      user: c.username,
+      password: c.password,
+    ).timeout(const Duration(seconds: 20));
+    try {
+      final remote = await pool.openFile(remotePath)
+          .timeout(const Duration(seconds: 20));
+      try {
+        final remoteSize = remote.size;
+        if (remoteSize == null || remoteSize < 0) {
+          throw StateError('SMB-сервер не сообщил размер исходного файла.');
+        }
+        if (expectedSizeBytes != null && remoteSize != expectedSizeBytes) {
+          throw StateError('Размер исходного файла изменился. Возобновление остановлено для защиты от повреждения.');
+        }
+
+        var offset = await partial.length();
+        if (offset > remoteSize) {
+          final reset = await partial.open(mode: FileMode.write);
+          await reset.close();
+          offset = 0;
+        }
+
+        if (offset > 0) {
+          final localHash = await _hashLocalPrefix(partial, offset);
+          final remoteHash = await _hashSmbPrefix(remote, offset);
+          if (localHash != remoteHash) {
+            // This deterministic partial belongs to this Home Cloud transfer.
+            // Reset only this app-owned local partial; never touch remote data.
+            final reset = await partial.open(mode: FileMode.write);
+            await reset.close();
+            offset = 0;
+          }
+        }
+
+        onProgress?.call(offset, remoteSize);
+        final output = await partial.open(mode: FileMode.append);
+        try {
+          var position = offset;
+          const chunkSize = 1024 * 1024;
+          while (position < remoteSize) {
+            final remaining = remoteSize - position;
+            final bytes = await remote.read(
+              offset: position,
+              length: remaining < chunkSize ? remaining : chunkSize,
+            ).timeout(const Duration(minutes: 2));
+            if (bytes.isEmpty) {
+              throw StateError('SMB-передача остановилась до получения полного файла.');
+            }
+            await output.writeFrom(bytes);
+            position += bytes.length;
+            await output.flush();
+            onProgress?.call(position, remoteSize);
+          }
+        } finally {
+          await output.close();
+        }
+
+        final actualSize = await partial.length();
+        if (actualSize != remoteSize) {
+          throw StateError('Размер временного файла не совпадает с размером исходного. Частичная копия сохранена для продолжения.');
+        }
+        return partial;
+      } finally {
+        await remote.close();
+      }
+    } finally {
+      await pool.disconnect();
+    }
+  }
+
+  Future<String> _hashLocalPrefix(File file, int length) async {
+    final sink = _SingleDigestSink();
+    final converter = sha256.startChunkedConversion(sink);
+    var count = 0;
+    await for (final chunk in file.openRead(0, length)) {
+      converter.add(chunk);
+      count += chunk.length;
+    }
+    converter.close();
+    if (count != length) {
+      throw StateError('Локальная частичная копия неожиданно изменилась.');
+    }
+    return sink.digest.toString();
+  }
+
+  Future<String> _hashSmbPrefix(dynamic remote, int length) async {
+    final sink = _SingleDigestSink();
+    final converter = sha256.startChunkedConversion(sink);
+    var position = 0;
+    const chunkSize = 1024 * 1024;
+    while (position < length) {
+      final remaining = length - position;
+      final bytes = await remote.read(
+        offset: position,
+        length: remaining < chunkSize ? remaining : chunkSize,
+      ).timeout(const Duration(minutes: 2));
+      if (bytes.isEmpty) {
+        throw StateError('Не удалось проверить уже скачанную часть файла.');
+      }
+      converter.add(bytes);
+      position += bytes.length;
+    }
+    converter.close();
+    return sink.digest.toString();
+  }
 
   /// The SMB library guarantees exclusive creation for uploads up to 1 MiB.
   /// Its documentation warns that concurrent large uploads can race during

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
@@ -590,8 +591,18 @@ class _FileManagerPageState extends State<FileManagerPage> {
       if (password == null) {
         throw StateError(_tr(context, 'Пароль профиля не найден. Проверьте подключение в настройках.', 'Profile password not found. Check the connection in Settings.'));
       }
-      final tempDirectory = await getTemporaryDirectory();
-      temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
+      if (p.protocol == StorageProtocol.smb) {
+        final supportDirectory = await getApplicationSupportDirectory();
+        final resumeDirectory = Directory('${supportDirectory.path}/homecloud-resume');
+        await resumeDirectory.create(recursive: true);
+        final resumeKey = sha256.convert(utf8.encode(
+          '${p.protocol.name}|${p.host}|${p.share}|${p.username}|${entry.path}',
+        )).toString();
+        temporary = File('${resumeDirectory.path}/$resumeKey.part');
+      } else {
+        final tempDirectory = await getTemporaryDirectory();
+        temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
+      }
       await _service.downloadFile(
         CloudConnection(
           protocol: CloudProtocol.values.byName(p.protocol.name),
@@ -605,6 +616,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         remotePath: entry.path,
         destinationPath: temporary.path,
         expectedSizeBytes: entry.sizeBytes,
+        resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
         onProgress: (received, total) {
           if (!mounted) return;
           setState(() {
@@ -620,11 +632,15 @@ class _FileManagerPageState extends State<FileManagerPage> {
         mimeType: 'application/octet-stream',
         dialogTitle: _tr(context, 'Сохранить файл на телефон', 'Save file to phone'),
       );
+      if (savedUri != null && p.protocol == StorageProtocol.smb &&
+          temporary != null && await temporary.exists()) {
+        await temporary.delete();
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(savedUri == null
-              ? _tr(context, 'Сохранение отменено.', 'Save cancelled.')
+              ? _tr(context, 'Сохранение отменено. Готовая копия сохранена для следующего раза.', 'Save cancelled. The completed copy is kept for next time.')
               : _tr(context, 'Файл «${entry.name}» сохранён на телефон.', 'File “${entry.name}” saved to phone.')),
         ),
       );
@@ -634,7 +650,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
         SnackBar(content: Text('${_tr(context, 'Не удалось скачать файл: ', 'Download failed: ')}${e.toString().replaceFirst('Bad state: ', '')}')),
       );
     } finally {
-      if (temporary != null && await temporary.exists()) {
+      if (temporary != null && await temporary.exists() &&
+          widget.profile?.protocol != StorageProtocol.smb) {
         await temporary.delete();
       }
       if (mounted) {
