@@ -52,7 +52,7 @@ jobs:
           - group: Automatic backup policy
             test_files: test/automatic_backup_policy_test.dart test/automatic_backup_run_ledger_test.dart test/automatic_backup_coordinator_test.dart
           - group: Storage safety and upload rules
-            test_files: test/upload_category_test.dart test/upload_resume_checkpoint_test.dart
+            test_files: test/upload_category_test.dart test/upload_resume_checkpoint_test.dart test/upload_resume_checkpoint_store_test.dart
           - group: File manager models
             test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart
           - group: Settings and UI
