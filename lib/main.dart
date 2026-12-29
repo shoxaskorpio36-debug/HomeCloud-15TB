@@ -700,7 +700,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             remotePath: entry.path,
             destinationPath: temporary!.path,
             expectedSizeBytes: entry.sizeBytes,
-            resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
+            resumeFilePath: p.protocol == StorageProtocol.smb ? temporary!.path : null,
             onProgress: (received, total) {
               if (!mounted) return;
               setState(() {
