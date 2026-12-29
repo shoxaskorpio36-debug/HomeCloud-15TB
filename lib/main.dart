@@ -1414,11 +1414,12 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = Localizations.localeOf(context).languageCode;
+    final palette = Theme.of(context).extension<AppThemePalette>()!;
     return ListView(padding: const EdgeInsets.all(20), children: [
       const SizedBox(height: 12),
       Text(_tr(context, 'Настройки', 'Settings'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
       const SizedBox(height: 22),
-      Text(_tr(context, 'ЯЗЫК ПРИЛОЖЕНИЯ', 'APP LANGUAGE'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      Text(_tr(context, 'ЯЗЫК ПРИЛОЖЕНИЯ', 'APP LANGUAGE'), style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         value: language == 'en' ? 'en' : 'ru',
@@ -1448,13 +1449,13 @@ class SettingsPage extends StatelessWidget {
       const SizedBox(height: 22),
       Text(_tr(context, 'СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', 'NETWORK CONNECTIONS'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       const SizedBox(height: 8),
-      Text(_tr(context, 'Добавляйте несколько серверов и выбирайте подходящий протокол.', 'Add multiple servers and choose the connection you need.'), style: const TextStyle(color: _muted)),
+      Text(_tr(context, 'Добавляйте несколько серверов и выбирайте подходящий протокол.', 'Add multiple servers and choose the connection you need.'), style: TextStyle(color: palette.muted)),
       const SizedBox(height: 14),
-      ...profiles.asMap().entries.map((e) => Card(color: _panel, child: ListTile(leading: Icon(e.value.protocol.icon, color: _cyan), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
+      ...profiles.asMap().entries.map((e) => Card(color: palette.surface, child: ListTile(leading: Icon(e.value.protocol.icon, color: palette.primary), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
       FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить подключение', 'Add connection'))),
       const SizedBox(height: 20),
-      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.shield_outlined, color: _cyan), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
-      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline, color: _purple), title: const Text('Home Cloud'), subtitle: Text('${themeStyle.label(language)} • ${_tr(context, 'предварительная версия', 'preview version')}')),
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: palette.primary), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
+      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: palette.secondary), title: const Text('Home Cloud'), subtitle: Text('${themeStyle.label(language)} • ${_tr(context, 'предварительная версия', 'preview version')}')),
     ]);
   }
 }
