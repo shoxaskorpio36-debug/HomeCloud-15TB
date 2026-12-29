@@ -702,17 +702,17 @@ class _FileManagerPageState extends State<FileManagerPage> {
             expectedSizeBytes: entry.sizeBytes,
             resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
             onProgress: (received, total) {
+              // Persist every measured offset even if this screen is disposed.
+              // Transfer execution belongs to the app-scoped dispatcher, not
+              // to this widget's visual lifecycle.
+              progressWrites = progressWrites.then(
+                (_) => reportProgress(received),
+              );
               if (!mounted) return;
               setState(() {
                 downloadReceived = received;
                 downloadTotal = total;
               });
-              // Persist measured byte offsets even when the server does not
-              // provide a total size. The queue keeps progress indeterminate
-              // but retains the real offset for recovery and resume.
-              progressWrites = progressWrites.then(
-                (_) => reportProgress(received),
-              );
             },
           );
           // Flush measured offsets before the dispatcher completes the task.
