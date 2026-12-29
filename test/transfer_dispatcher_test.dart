@@ -1,0 +1,158 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/models/transfer_task.dart';
+import 'package:homecloud15tb/services/transfer_dispatcher.dart';
+import 'package:homecloud15tb/services/transfer_queue_manager.dart';
+import 'package:homecloud15tb/services/transfer_queue_store.dart';
+
+class _MemoryStore extends TransferQueueStore {
+  List<TransferTask> tasks = [];
+
+  @override
+  Future<List<TransferTask>> load() async => List<TransferTask>.from(tasks);
+
+  @override
+  Future<void> save(List<TransferTask> value) async {
+    tasks = List<TransferTask>.from(value);
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    tasks.removeWhere((task) => task.id == id);
+  }
+}
+
+TransferTask _task(
+  String id, {
+  int size = 100,
+  TransferPriority priority = TransferPriority.manual,
+}) {
+  final now = DateTime.utc(2026, 12, 29);
+  return TransferTask(
+    id: id,
+    profileId: 'nas',
+    sourcePath: '/phone/$id',
+    remotePath: '/backup/$id',
+    fileName: id,
+    kind: TransferKind.upload,
+    priority: priority,
+    status: TransferStatus.queued,
+    totalBytes: size,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+Future<void> _waitFor(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 3));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) {
+      throw TimeoutException('Condition was not reached');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+void main() {
+  test('dispatcher never runs more than five executors at once', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = <String>[];
+    final gates = List.generate(6, (_) => Completer<void>());
+    final futures = <Future<void>>[];
+
+    for (var i = 0; i < 6; i++) {
+      final id = 'task-$i';
+      futures.add(dispatcher.submit(_task(id), execute: (task, report) async {
+        started.add(task.id);
+        await gates[i].future;
+      }));
+    }
+
+    await _waitFor(() => started.length == 5);
+    expect(dispatcher.activeExecutors, 5);
+    expect(started, hasLength(5));
+    expect(started, isNot(contains('task-5')));
+
+    gates[0].complete();
+    await _waitFor(() => started.length == 6);
+    expect(dispatcher.activeExecutors, 5);
+
+    for (final gate in gates) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    await Future.wait(futures);
+    expect((await queue.runningCount()), 0);
+  });
+
+  test('manual work is selected before automatic work when a slot opens', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = <String>[];
+    final blockers = List.generate(5, (_) => Completer<void>());
+
+    final blockersFutures = <Future<void>>[];
+    for (var i = 0; i < 5; i++) {
+      blockersFutures.add(dispatcher.submit(
+        _task('blocker-$i', priority: TransferPriority.automatic),
+        execute: (task, report) async {
+          started.add(task.id);
+          await blockers[i].future;
+        },
+      ));
+    }
+    await _waitFor(() => started.length == 5);
+
+    final automaticGate = Completer<void>();
+    final manualGate = Completer<void>();
+    final automatic = dispatcher.submit(
+      _task('automatic-small', size: 1, priority: TransferPriority.automatic),
+      execute: (task, report) async {
+        started.add(task.id);
+        await automaticGate.future;
+      },
+    );
+    final manual = dispatcher.submit(
+      _task('manual-large', size: 9000000, priority: TransferPriority.manual),
+      execute: (task, report) async {
+        started.add(task.id);
+        await manualGate.future;
+      },
+    );
+
+    blockers.first.complete();
+    await _waitFor(() => started.contains('manual-large'));
+    expect(started, isNot(contains('automatic-small')));
+
+    blockers.skip(1).forEach((gate) {
+      if (!gate.isCompleted) gate.complete();
+    });
+    await _waitFor(() => started.contains('automatic-small'));
+
+    automaticGate.complete();
+    manualGate.complete();
+    await Future.wait([...blockersFutures, automatic, manual]);
+  });
+
+  test('failed executor releases its slot and scheduler continues', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final secondStarted = Completer<void>();
+
+    final failed = dispatcher.submit(_task('will-fail'), execute: (task, report) async {
+      throw StateError('simulated network failure');
+    });
+    final next = dispatcher.submit(_task('next-task'), execute: (task, report) async {
+      secondStarted.complete();
+    });
+
+    await expectLater(failed, throwsStateError);
+    await secondStarted.future.timeout(const Duration(seconds: 3));
+    await next;
+    expect((await queue.list()).singleWhere((t) => t.id == 'will-fail').status,
+        TransferStatus.retrying);
+    expect((await queue.list()).singleWhere((t) => t.id == 'next-task').status,
+        TransferStatus.completed);
+  });
+}
