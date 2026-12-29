@@ -1453,7 +1453,7 @@ class SettingsPage extends StatelessWidget {
       FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить подключение', 'Add connection'))),
       const SizedBox(height: 20),
       ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.shield_outlined, color: _cyan), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
-      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline, color: _purple), title: const Text('Home Cloud'), subtitle: Text(_tr(context, 'Dark Tech • предварительная версия', 'Dark Tech • preview version'))),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline, color: _purple), title: const Text('Home Cloud'), subtitle: Text('${themeStyle.label(language)} • ${_tr(context, 'предварительная версия', 'preview version')}')),
     ]);
   }
 }
