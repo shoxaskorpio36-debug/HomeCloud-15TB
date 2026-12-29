@@ -144,10 +144,11 @@ Future<void> _resumeSavedDownload(
       },
     );
 
-    final resumedTask = (await _transferQueue.list())
+    final resumedTasks = (await _transferQueue.list())
         .where((item) => item.id == task.id)
-        .firstOrNull;
-    if (resumedTask?.status == TransferStatus.paused) {
+        .toList();
+    if (resumedTasks.isNotEmpty &&
+        resumedTasks.first.status == TransferStatus.paused) {
       messenger.showSnackBar(const SnackBar(
         content: Text('Скачивание приостановлено. Полученные данные сохранены.'),
       ));
@@ -940,10 +941,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
         );
       }
 
-      final finishedTask = (await queue.list())
+      final finishedTasks = (await queue.list())
           .where((item) => item.id == taskId)
-          .firstOrNull;
-      if (finishedTask?.status == TransferStatus.paused) {
+          .toList();
+      if (finishedTasks.isNotEmpty &&
+          finishedTasks.first.status == TransferStatus.paused) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(_tr(context,
