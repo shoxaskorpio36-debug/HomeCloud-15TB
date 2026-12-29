@@ -52,6 +52,7 @@ class BackupQueueScheduler {
 
       final fingerprint = item.fingerprint;
       final id = sha256.convert([
+        profileId,
         fingerprint.sourceId,
         fingerprint.sha256,
         item.remotePath,
