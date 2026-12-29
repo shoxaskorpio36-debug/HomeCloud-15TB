@@ -143,15 +143,23 @@ void main() {
 
     final dispatcher = TransferDispatcher(queue: queue);
     final progressSeen = Completer<void>();
-    await dispatcher.attach('saved-task', execute: (running, report) async {
+    final finishGate = Completer<void>();
+    final attached = dispatcher.attach('saved-task', execute: (running, report) async {
       await report(40);
       progressSeen.complete();
+      await finishGate.future;
     });
 
     await progressSeen.future.timeout(const Duration(seconds: 3));
-    final saved = (await queue.list()).single;
-    expect(saved.status, TransferStatus.completed);
-    expect(saved.transferredBytes, 40);
+    final inProgress = (await queue.list()).single;
+    expect(inProgress.status, TransferStatus.running);
+    expect(inProgress.transferredBytes, 40);
+
+    finishGate.complete();
+    await attached;
+    final completed = (await queue.list()).single;
+    expect(completed.status, TransferStatus.completed);
+    expect(completed.transferredBytes, 100);
     expect(store.tasks, hasLength(1));
   });
 
