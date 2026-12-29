@@ -145,6 +145,39 @@ void main() {
     expect(completed.progress, 1);
   });
 
+
+  test('concurrent queue operations preserve every task and progress update', () async {
+    final manager = TransferQueueManager();
+    const taskCount = 12;
+
+    await Future.wait(List.generate(
+      taskCount,
+      (index) => manager.enqueue(task(id: 'parallel-$index')),
+    ));
+
+    await Future.wait(List.generate(
+      taskCount,
+      (index) => manager.markRunning('parallel-$index'),
+    ));
+
+    await Future.wait(List.generate(
+      taskCount,
+      (index) => manager.updateProgress(
+        'parallel-$index',
+        (index + 1) * 50,
+      ),
+    ));
+
+    final tasks = await manager.list();
+    expect(tasks, hasLength(taskCount));
+    for (var index = 0; index < taskCount; index++) {
+      final current = tasks.singleWhere((item) => item.id == 'parallel-$index');
+      expect(current.status, TransferStatus.running);
+      expect(current.transferredBytes, (index + 1) * 50);
+    }
+  });
+
+
   test('running task cannot be removed', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
