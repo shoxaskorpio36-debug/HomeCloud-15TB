@@ -261,14 +261,16 @@ class CloudStorageService {
           const chunkSize = 1024 * 1024;
           while (position < remoteSize) {
             final remaining = remoteSize - position;
+            final requestedLength =
+                remaining < chunkSize ? remaining : chunkSize;
             final bytes = await remote.read(
               offset: position,
-              length: remaining < chunkSize ? remaining : chunkSize,
+              length: requestedLength,
             ).timeout(const Duration(minutes: 2));
             if (bytes.isEmpty) {
               throw StateError('SMB-передача остановилась до получения полного файла.');
             }
-            if (bytes.length > remaining) {
+            if (bytes.length > requestedLength) {
               throw StateError('SMB-сервер вернул больше данных, чем запрошено. Частичная копия сохранена; результат не принят.');
             }
             await output.writeFrom(bytes);
@@ -324,14 +326,16 @@ class CloudStorageService {
     const chunkSize = 1024 * 1024;
     while (position < length) {
       final remaining = length - position;
+      final requestedLength =
+          remaining < chunkSize ? remaining : chunkSize;
       final bytes = await remote.read(
         offset: position,
-        length: remaining < chunkSize ? remaining : chunkSize,
+        length: requestedLength,
       ).timeout(const Duration(minutes: 2));
       if (bytes.isEmpty) {
         throw StateError('Не удалось проверить уже скачанную часть файла.');
       }
-      if (bytes.length > remaining) {
+      if (bytes.length > requestedLength) {
         throw StateError('SMB-сервер вернул лишние данные при проверке целостности файла.');
       }
       converter.add(bytes);
