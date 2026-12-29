@@ -51,6 +51,7 @@ class TransferTask {
     bool clearError = false,
     DateTime? updatedAt,
     DateTime? completedAt,
+    bool clearCompletedAt = false,
   }) => TransferTask(
     id: id,
     profileId: profileId,
@@ -66,7 +67,7 @@ class TransferTask {
     error: clearError ? null : (error ?? this.error),
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
-    completedAt: completedAt ?? this.completedAt,
+    completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
   );
 
   Map<String, Object?> toJson() => {
