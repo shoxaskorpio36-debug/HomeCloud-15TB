@@ -23,11 +23,22 @@ class TransferDispatcher {
   final Map<String, TransferExecutor> _executors = {};
   final Map<String, Completer<void>> _completion = {};
   final Set<String> _active = {};
+  // Reserve IDs before the first await so concurrent submit/attach calls
+  // cannot both register an executor for the same persisted task.
+  final Set<String> _registering = {};
 
   bool _pumping = false;
   bool _pumpAgain = false;
 
   TransferDispatcher({required this.queue});
+
+  void _claim(String taskId) {
+    if (_executors.containsKey(taskId) ||
+        _completion.containsKey(taskId) ||
+        !_registering.add(taskId)) {
+      throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
+    }
+  }
 
   /// Enqueues a task and completes when its executor finishes.
   ///
@@ -37,12 +48,14 @@ class TransferDispatcher {
     TransferTask task, {
     required TransferExecutor execute,
   }) async {
-    if (_executors.containsKey(task.id) || _completion.containsKey(task.id)) {
-      throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
+    _claim(task.id);
+    try {
+      await queue.enqueue(task);
+      return await _attachClaimed(task.id, execute: execute);
+    } catch (_) {
+      _registering.remove(task.id);
+      rethrow;
     }
-
-    await queue.enqueue(task);
-    return attach(task.id, execute: execute);
   }
 
   /// Attaches an executor to an already-persisted queued/retrying task.
@@ -53,10 +66,19 @@ class TransferDispatcher {
     String taskId, {
     required TransferExecutor execute,
   }) async {
-    if (_executors.containsKey(taskId) || _completion.containsKey(taskId)) {
-      throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
+    _claim(taskId);
+    try {
+      return await _attachClaimed(taskId, execute: execute);
+    } catch (_) {
+      _registering.remove(taskId);
+      rethrow;
     }
+  }
 
+  Future<void> _attachClaimed(
+    String taskId, {
+    required TransferExecutor execute,
+  }) async {
     final existing = (await queue.list()).where((task) => task.id == taskId);
     if (existing.isEmpty) {
       throw StateError('Сохранённая задача передачи не найдена.');
@@ -70,7 +92,8 @@ class TransferDispatcher {
     final completer = Completer<void>();
     _executors[taskId] = execute;
     _completion[taskId] = completer;
-    _requestPump();
+    _registering.remove(taskId);
+    unawaited(_requestPump());
     return completer.future;
   }
 
@@ -153,7 +176,7 @@ class TransferDispatcher {
       _active.remove(task.id);
       _executors.remove(task.id);
       _completion.remove(task.id);
-      _requestPump();
+      unawaited(_requestPump());
     }
   }
 
