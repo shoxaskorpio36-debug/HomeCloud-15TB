@@ -135,6 +135,26 @@ void main() {
     await Future.wait([...blockersFutures, automatic, manual]);
   });
 
+  test('dispatcher attaches to an existing queued task without duplicating it', () async {
+    final store = _MemoryStore();
+    final queue = TransferQueueManager(store: store);
+    final task = _task('saved-task');
+    await queue.enqueue(task);
+
+    final dispatcher = TransferDispatcher(queue: queue);
+    final progressSeen = Completer<void>();
+    await dispatcher.attach('saved-task', execute: (running, report) async {
+      await report(40);
+      progressSeen.complete();
+    });
+
+    await progressSeen.future.timeout(const Duration(seconds: 3));
+    final saved = (await queue.list()).single;
+    expect(saved.status, TransferStatus.completed);
+    expect(saved.transferredBytes, 40);
+    expect(store.tasks, hasLength(1));
+  });
+
   test('failed executor releases its slot and scheduler continues', () async {
     final queue = TransferQueueManager(store: _MemoryStore());
     final dispatcher = TransferDispatcher(queue: queue);
