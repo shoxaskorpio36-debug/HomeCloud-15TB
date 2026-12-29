@@ -20,7 +20,7 @@ class _MemoryQueueStore extends TransferQueueStore {
   Future<void> remove(String id) async {
     tasks.removeWhere((task) => task.id == id);
   }
-
+}
 
 class _EmptyManifest implements BackupManifestRepository {
   @override
