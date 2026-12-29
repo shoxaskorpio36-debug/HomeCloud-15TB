@@ -6,20 +6,23 @@ import 'package:homecloud15tb/services/backup_planner.dart';
 class _MemoryManifest implements BackupManifestRepository {
   final Set<String> verified = <String>{};
 
-  String _key(String sourceId, String hash, int size, String path) =>
-      '$sourceId|$hash|$size|$path';
+  String _key(String profileId, String sourceId, String hash, int size, String path) =>
+      '$profileId|$sourceId|$hash|$size|$path';
 
-  void add(String sourceId, String hash, int size, String path) {
-    verified.add(_key(sourceId, hash, size, path));
+  void add(String profileId, String sourceId, String hash, int size, String path) {
+    verified.add(_key(profileId, sourceId, hash, size, path));
   }
 
   @override
   Future<bool> contains({
+    required String profileId,
     required String sourceId,
     required String sha256,
     required int sizeBytes,
     required String remotePath,
-  }) async => verified.contains(_key(sourceId, sha256.toLowerCase(), sizeBytes, remotePath));
+  }) async => verified.contains(
+    _key(profileId, sourceId, sha256.toLowerCase(), sizeBytes, remotePath),
+  );
 }
 
 void main() {
@@ -33,13 +36,15 @@ void main() {
       sizeBytes: 120,
       lastModified: DateTime.utc(2026, 12, 29),
     );
-    manifest.add('photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
+    manifest.add('nas-a', 'photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
 
     final exact = await planner.evaluate(
+      profileId: 'nas-a',
       fingerprint: fingerprint,
       remotePath: '/Photos/photo.jpg',
     );
     final differentDestination = await planner.evaluate(
+      profileId: 'nas-a',
       fingerprint: fingerprint,
       remotePath: '/Archive/photo.jpg',
     );
@@ -48,10 +53,31 @@ void main() {
     expect(differentDestination.decision, BackupDecision.needsUpload);
   });
 
+  test('same device content on another storage profile is not considered backed up', () async {
+    final manifest = _MemoryManifest();
+    final planner = BackupPlanner(manifest: manifest);
+    final fingerprint = BackupFileFingerprint(
+      sourceId: 'photo:123',
+      localPath: '/local/photo.jpg',
+      sha256: 'a' * 64,
+      sizeBytes: 120,
+      lastModified: DateTime.utc(2026, 12, 29),
+    );
+    manifest.add('nas-a', 'photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
+
+    final otherProfile = await planner.evaluate(
+      profileId: 'nas-b',
+      fingerprint: fingerprint,
+      remotePath: '/Photos/photo.jpg',
+    );
+
+    expect(otherProfile.decision, BackupDecision.needsUpload);
+  });
+
   test('changed content hash is a new backup candidate', () async {
     final manifest = _MemoryManifest();
     final planner = BackupPlanner(manifest: manifest);
-    manifest.add('photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
+    manifest.add('nas-a', 'photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
 
     final changed = BackupFileFingerprint(
       sourceId: 'photo:123',
@@ -61,11 +87,32 @@ void main() {
       lastModified: DateTime.utc(2026, 12, 29),
     );
     final result = await planner.evaluate(
+      profileId: 'nas-a',
       fingerprint: changed,
       remotePath: '/Photos/photo.jpg',
     );
 
     expect(result.needsUpload, isTrue);
+  });
+
+  test('rejects empty profile identifier', () async {
+    final planner = BackupPlanner(manifest: _MemoryManifest());
+    final fingerprint = BackupFileFingerprint(
+      sourceId: 'doc:1',
+      localPath: '/local/doc.txt',
+      sha256: 'c' * 64,
+      sizeBytes: 1,
+      lastModified: DateTime.utc(2026, 12, 29),
+    );
+
+    expect(
+      () => planner.evaluate(
+        profileId: ' ',
+        fingerprint: fingerprint,
+        remotePath: '/Docs/doc.txt',
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('rejects empty remote path', () async {
@@ -79,7 +126,11 @@ void main() {
     );
 
     expect(
-      () => planner.evaluate(fingerprint: fingerprint, remotePath: ' '),
+      () => planner.evaluate(
+        profileId: 'nas-a',
+        fingerprint: fingerprint,
+        remotePath: ' ',
+      ),
       throwsArgumentError,
     );
   });
