@@ -56,7 +56,7 @@ jobs:
           - group: File manager models
             test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart
           - group: Settings and UI
-            test_files: test/backup_settings_test.dart test/widget_test.dart
+            test_files: test/backup_settings_test.dart test/app_theme_test.dart test/widget_test.dart
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
