@@ -99,6 +99,34 @@ class TransferQueueManager {
     await _store.save([...tasks, task]);
   });
 
+  /// Marks eligible queued tasks that have exhausted their retry budget
+  /// as failed and returns their updated snapshots for dispatcher completion.
+  Future<List<TransferTask>> failExhaustedQueuedTasks({
+    required Set<String> eligibleIds,
+  }) => _serialized(() async {
+    final tasks = await _store.load();
+    final failed = <TransferTask>[];
+    var changed = false;
+    for (var index = 0; index < tasks.length; index++) {
+      final task = tasks[index];
+      if (!eligibleIds.contains(task.id) ||
+          (task.status != TransferStatus.queued &&
+           task.status != TransferStatus.retrying) ||
+          task.attempts < task.maxAttempts) {
+        continue;
+      }
+      final updated = task.copyWith(
+        status: TransferStatus.failed,
+        error: 'Исчерпано число попыток передачи.',
+      );
+      tasks[index] = updated;
+      failed.add(updated);
+      changed = true;
+    }
+    if (changed) await _store.save(tasks);
+    return failed;
+  });
+
   /// Atomically starts the highest-priority task among those that currently
   /// have registered executors. Unregistered queued tasks cannot block the
   /// dispatcher, and selection plus state transition happen in one serialized
@@ -111,28 +139,13 @@ class TransferQueueManager {
         ).length;
         if (running >= maxConcurrentTransfers) return null;
 
-        var pending = tasks.where((item) =>
+        final pending = tasks.where((item) =>
           (item.status == TransferStatus.queued ||
            item.status == TransferStatus.retrying) &&
-          eligibleIds.contains(item.id)
+          eligibleIds.contains(item.id) &&
+          item.attempts < item.maxAttempts
         ).toList()..sort(_comparePending);
-
-        // A stale/corrupt queued task that has exhausted its retry budget
-        // must not abort scheduling for every other eligible transfer.
-        var changed = false;
-        while (pending.isNotEmpty && pending.first.attempts >= pending.first.maxAttempts) {
-          final exhausted = pending.removeAt(0);
-          final index = tasks.indexWhere((item) => item.id == exhausted.id);
-          tasks[index] = exhausted.copyWith(
-            status: TransferStatus.failed,
-            error: 'Исчерпано число попыток передачи.',
-          );
-          changed = true;
-        }
-        if (pending.isEmpty) {
-          if (changed) await _store.save(tasks);
-          return null;
-        }
+        if (pending.isEmpty) return null;
 
         final task = pending.first;
         final updated = task.copyWith(
