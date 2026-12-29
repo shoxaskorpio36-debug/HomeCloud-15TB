@@ -15,7 +15,12 @@ String _tr(BuildContext context, String ru, String en) =>
 
 class TransferQueuePage extends StatefulWidget {
   final TransferQueueManager queue;
-  const TransferQueuePage({super.key, required this.queue});
+  final Future<void> Function(TransferTask task) onResume;
+  const TransferQueuePage({
+    super.key,
+    required this.queue,
+    required this.onResume,
+  });
 
   @override
   State<TransferQueuePage> createState() => _TransferQueuePageState();
@@ -192,6 +197,20 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                     if (task.error != null && task.error!.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(task.error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11, height: 1.35)),
+                    ],
+                    if (task.kind == TransferKind.download &&
+                        (task.status == TransferStatus.paused ||
+                         task.status == TransferStatus.failed ||
+                         task.status == TransferStatus.queued)) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => widget.onResume(task),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(_tr(context, 'Продолжить скачивание', 'Resume download')),
+                        ),
+                      ),
                     ],
                     if (task.status == TransferStatus.paused) ...[
                       const SizedBox(height: 8),
