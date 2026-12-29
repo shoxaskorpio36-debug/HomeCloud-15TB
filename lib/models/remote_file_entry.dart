@@ -17,6 +17,22 @@ class RemoteFileEntry {
   });
 
   bool get isFile => !isDirectory;
+
+  /// Stable file-manager ordering: folders first, then names ignoring case.
+  /// The original spelling is the final tie-breaker for deterministic lists.
+  static List<RemoteFileEntry> sortForDisplay(
+    Iterable<RemoteFileEntry> entries,
+  ) {
+    final sorted = entries.toList();
+    sorted.sort((a, b) {
+      if (a.isDirectory != b.isDirectory) {
+        return a.isDirectory ? -1 : 1;
+      }
+      final byFoldedName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byFoldedName != 0 ? byFoldedName : a.name.compareTo(b.name);
+    });
+    return List<RemoteFileEntry>.unmodifiable(sorted);
+  }
 }
 
 /// Validates paths before they are passed to a remote read/upload operation.
