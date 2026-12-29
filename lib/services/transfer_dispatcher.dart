@@ -98,9 +98,9 @@ class TransferDispatcher {
   }
 
   /// Requests a scheduling pass after a task is added or a slot is released.
-  Future<void> pump() => _requestPump();
+  Future<void> pump() => _requestPump(propagateErrors: true);
 
-  Future<void> _requestPump() async {
+  Future<void> _requestPump({bool propagateErrors = false}) async {
     if (_pumping) {
       _pumpAgain = true;
       return;
@@ -138,6 +138,22 @@ class TransferDispatcher {
           unawaited(_execute(runningTask, executor));
         }
       } while (_pumpAgain);
+    } catch (error, stackTrace) {
+      // A scheduling/storage failure must not leave registered tasks waiting
+      // forever. Keep already-running executors untouched; release only tasks
+      // that have not started so callers can safely attach them again later.
+      final pendingIds = _executors.keys
+          .where((id) => !_active.contains(id))
+          .toList();
+      for (final id in pendingIds) {
+        _executors.remove(id);
+        final completer = _completion.remove(id);
+        if (completer != null && !completer.isCompleted) {
+          completer.completeError(error, stackTrace);
+        }
+      }
+      _pumpAgain = false;
+      if (propagateErrors) rethrow;
     } finally {
       _pumping = false;
       if (_pumpAgain) {
