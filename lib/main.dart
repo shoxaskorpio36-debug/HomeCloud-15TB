@@ -476,12 +476,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
       if (localFile == null || !await localFile.exists()) {
         final tempDirectory = await getTemporaryDirectory();
         final safeName = selected.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-        stagedFile = File('${tempDirectory.path}/homecloud-upload-${DateTime.now().microsecondsSinceEpoch}-$safeName');
-        final output = stagedFile.openWrite();
-        await output.addStream(selected.readAsByteStream());
-        await output.flush();
-        await output.close();
-        localFile = stagedFile;
+        final staged = File('${tempDirectory.path}/homecloud-upload-${DateTime.now().microsecondsSinceEpoch}-$safeName');
+        final bytes = await selected.readAsBytes();
+        if (bytes.length != selectedSize) {
+          throw StateError('Размер выбранного файла изменился во время чтения.');
+        }
+        await staged.writeAsBytes(bytes, flush: true);
+        stagedFile = staged;
+        localFile = staged;
       }
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
