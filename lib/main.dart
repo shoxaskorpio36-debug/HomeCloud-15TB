@@ -381,6 +381,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
   String? downloadingPath;
   int downloadReceived = 0;
   int? downloadTotal;
+  bool uploading = false;
+  int uploadSent = 0;
+  int? uploadTotal;
 
   String _profileKey(StorageProfile p) =>
       '${p.protocol.name}|${p.host}|${p.port}|${p.share}|${p.username}';
@@ -439,6 +442,115 @@ class _FileManagerPageState extends State<FileManagerPage> {
     }
   }
 
+
+
+  Future<void> _uploadFile() async {
+    final p = widget.profile;
+    if (p == null || uploading || downloadingPath != null) return;
+
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      allowMultiple: false,
+      withData: false,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final selected = picked.files.single;
+    final localPath = selected.path;
+    if (localPath == null || localPath.isEmpty) {
+      _showUploadMessage(_tr(context,
+        'Не удалось получить путь к выбранному файлу.',
+        'Could not access the selected file path.'));
+      return;
+    }
+
+    setState(() {
+      uploading = true;
+      uploadSent = 0;
+      uploadTotal = selected.size;
+    });
+
+    try {
+      final localFile = File(localPath);
+      final password = await _secure.read(key: _credentialKey(p));
+      if (password == null) {
+        throw StateError(_tr(context,
+          'Пароль профиля не найден. Проверьте подключение в настройках.',
+          'Profile password not found. Check the connection in Settings.'));
+      }
+      final connection = CloudConnection(
+        protocol: CloudProtocol.values.byName(p.protocol.name),
+        host: p.host,
+        port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+        username: p.username,
+        password: password,
+        path: p.share,
+        expectedHostFingerprint: p.hostFingerprint,
+      );
+
+      final category = UploadCategoryClassifier.classify(selected.name);
+      final rootEntries = await _service.listDirectory(connection)
+          .timeout(const Duration(seconds: 30));
+      final folderName = UploadCategoryClassifier.findExistingFolder(
+        rootEntries.where((entry) => entry.isDirectory).map((entry) => entry.name).toList(),
+        category,
+      );
+      if (folderName == null) {
+        throw StateError(_tr(context,
+          'На диске нет подходящей папки «${category.folderNames[0]}». Приложение не будет создавать папки.',
+          'The required folder "${category.folderNames[1]}" does not exist. The app will not create folders.'));
+      }
+      final targetFolder = rootEntries.firstWhere(
+        (entry) => entry.isDirectory && entry.name == folderName,
+      );
+      final targetEntries = await _service.listDirectory(
+        connection,
+        directory: targetFolder.path,
+      ).timeout(const Duration(seconds: 30));
+      if (targetEntries.any((entry) =>
+          entry.name.toLowerCase() == selected.name.toLowerCase())) {
+        throw StateError(_tr(context,
+          'В папке уже есть файл с таким именем. Переименуйте файл на телефоне.',
+          'A file with this name already exists. Rename the file on your phone.'));
+      }
+
+      await _service.uploadNewFile(
+        connection,
+        localFile: localFile,
+        remoteDirectory: targetFolder.path,
+        onProgress: (sent, total) {
+          if (!mounted) return;
+          setState(() {
+            uploadSent = sent;
+            uploadTotal = total;
+          });
+        },
+      ).timeout(const Duration(minutes: 31));
+
+      if (!mounted) return;
+      _showUploadMessage(_tr(context,
+        'Файл «${selected.name}» загружен в «$folderName».',
+        'File "${selected.name}" uploaded to "$folderName".'));
+      await _loadDirectory();
+    } catch (e) {
+      if (!mounted) return;
+      _showUploadMessage('${_tr(context, 'Загрузка не выполнена: ', 'Upload failed: ')}${e.toString().replaceFirst('Bad state: ', '')}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          uploading = false;
+          uploadSent = 0;
+          uploadTotal = null;
+        });
+      }
+    }
+  }
+
+  void _showUploadMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   Future<void> _downloadEntry(RemoteFileEntry entry) async {
     final p = widget.profile;
@@ -663,6 +775,24 @@ class _FileManagerPageState extends State<FileManagerPage> {
             )),
           ])),
         const SizedBox(height: 16),
+        if (uploading) ...[
+          _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_tr(context, 'ЗАГРУЗКА НА СЕТЕВОЙ ДИСК', 'UPLOADING TO NETWORK DRIVE'),
+              style: const TextStyle(color: _purple, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: uploadTotal != null && uploadTotal! > 0
+                  ? (uploadSent / uploadTotal!).clamp(0.0, 1.0) : null,
+              color: _purple,
+              backgroundColor: Colors.white12,
+            ),
+            const SizedBox(height: 6),
+            Text(uploadTotal == null
+                ? '${_tr(context, 'Отправлено', 'Sent')} $uploadSent ${_tr(context, 'байт', 'bytes')}'
+                : '$uploadSent / $uploadTotal ${_tr(context, 'байт', 'bytes')}',
+              style: const TextStyle(color: _muted, fontSize: 11)),
+          ])),
+        ],
         if (downloadingPath != null) ...[
           const SizedBox(height: 8),
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -686,14 +816,22 @@ class _FileManagerPageState extends State<FileManagerPage> {
         _InfoPill(icon: Icons.download_done_rounded,
           text: _tr(context, 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.', 'To download a file, tap the arrow beside it. Files on the network drive are never modified.')),
         const SizedBox(height: 10),
-        _FileActionCard(icon: Icons.upload_rounded, label: _tr(context, 'Добавить файл', 'Add file'), tint: _purple),
+        InkWell(
+          onTap: uploading || downloadingPath != null ? null : _uploadFile,
+          borderRadius: BorderRadius.circular(17),
+          child: _FileActionCard(
+            icon: Icons.upload_rounded,
+            label: _tr(context, 'Добавить файл', 'Add file'),
+            tint: _purple,
+          ),
+        ),
         const SizedBox(height: 10),
         _InfoPill(
           icon: Icons.auto_awesome_rounded,
           text: _tr(
             context,
-            'Автосортировка при загрузке: фото → $photoFolder, видео → $videoFolder, документы → $documentFolder. Будут использоваться только уже существующие папки — приложение не создаёт и не изменяет папки.',
-            'Automatic upload sorting: photos → $photoFolder, videos → $videoFolder, documents → $documentFolder. Only folders that already exist will be used — the app will not create or modify folders.',
+            'Загрузка сейчас доступна только по SMB и для файлов до 1 МиБ: библиотека подтверждает защиту от перезаписи для этого размера. Фото → $photoFolder, видео → $videoFolder, документы → $documentFolder. Используются только существующие папки.',
+            'Uploads are currently enabled only over SMB and for files up to 1 MiB: the library documents no-overwrite protection for this size. Photos → $photoFolder, videos → $videoFolder, documents → $documentFolder. Existing folders only.',
           ),
         ),
         const SizedBox(height: 14),
