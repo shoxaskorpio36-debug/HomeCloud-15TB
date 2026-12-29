@@ -120,7 +120,7 @@ void main() {
       startWorker: () async { secondStartAttempted = true; },
     );
     expect(second.shouldStart, isFalse);
-    expect(second.blockReason, AutomaticBackupBlockReason.intervalNotElapsed);
+    expect(second.blockReason, AutomaticBackupBlockReason.intervalNotReached);
     expect(secondStartAttempted, isFalse);
   });
 
