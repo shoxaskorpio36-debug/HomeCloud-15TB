@@ -24,6 +24,16 @@ void main() {
       expect(UploadCategoryClassifier.classify('README').category, UploadCategory.other);
     });
 
+    test('remote upload filenames cannot escape the selected folder', () {
+      expect(CloudStorageService.isSafeRemoteFileName('photo 01.jpg'), isTrue);
+      expect(CloudStorageService.isSafeRemoteFileName(''), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName('.'), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName('..'), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName('../secret.txt'), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName(r'folder\\secret.txt'), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName('bad\\u0000name.txt'), isFalse);
+    });
+
     test('SMB safe exclusive upload size is limited to 1 MiB', () {
       expect(CloudStorageService.canSafelyUploadSize(0), isTrue);
       expect(CloudStorageService.canSafelyUploadSize(1024 * 1024), isTrue);
