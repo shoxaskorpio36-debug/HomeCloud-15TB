@@ -16,6 +16,7 @@ import 'pages/transfer_queue_page.dart';
 import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
 import 'services/transfer_dispatcher.dart';
+import 'services/transfer_control.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -128,9 +129,9 @@ Future<void> _resumeSavedDownload(
       expectedHostFingerprint: profile.hostFingerprint,
     );
 
-    await _transferDispatcher.attach(
+    await _transferDispatcher.attachControlled(
       task.id,
-      execute: (runningTask, reportProgress) async {
+      execute: (runningTask, reportProgress, control) async {
         await CloudStorageService().downloadFile(
           connection,
           remotePath: runningTask.remotePath,
@@ -138,10 +139,20 @@ Future<void> _resumeSavedDownload(
           expectedSizeBytes: runningTask.totalBytes > 0 ? runningTask.totalBytes : null,
           resumeFilePath: partial.path,
           onProgress: (received, total) => reportProgress(received),
+          control: control,
         );
       },
     );
 
+    final resumedTask = (await _transferQueue.list())
+        .where((item) => item.id == task.id)
+        .firstOrNull;
+    if (resumedTask?.status == TransferStatus.paused) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Скачивание приостановлено. Полученные данные сохранены.'),
+      ));
+      return;
+    }
     if (!await partial.exists()) {
       throw StateError('После завершения не найден локальный файл.');
     }
@@ -878,41 +889,70 @@ class _FileManagerPageState extends State<FileManagerPage> {
       } else if (existingTask.status == TransferStatus.paused || existingTask.status == TransferStatus.failed) {
         await queue.retry(taskId);
       }
-      await _transferDispatcher.attach(
-        taskId,
-        execute: (task, reportProgress) async {
-          await _service.downloadFile(
-            CloudConnection(
-              protocol: CloudProtocol.values.byName(p.protocol.name),
-              host: p.host,
-              port: int.tryParse(p.port) ?? p.protocol.defaultPort,
-              username: p.username,
-              password: password,
-              path: p.share,
-              expectedHostFingerprint: p.hostFingerprint,
-            ),
-            remotePath: entry.path,
-            destinationPath: temporary!.path,
-            expectedSizeBytes: entry.sizeBytes,
-            resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
-            onProgress: (received, total) {
-              // Persist every measured offset even if this screen is disposed.
-              // Transfer execution belongs to the app-scoped dispatcher, not
-              // to this widget's visual lifecycle.
-              progressWrites = progressWrites.then(
-                (_) => reportProgress(received),
-              );
-              if (!mounted) return;
-              setState(() {
-                downloadReceived = received;
-                downloadTotal = total;
-              });
-            },
-          );
-          // Flush measured offsets before the dispatcher completes the task.
-          await progressWrites;
-        },
-      );
+      Future<void> executeDownload(
+        TransferTask task,
+        Future<void> Function(int) reportProgress, {
+        TransferControl? control,
+      }) async {
+        await _service.downloadFile(
+          CloudConnection(
+            protocol: CloudProtocol.values.byName(p.protocol.name),
+            host: p.host,
+            port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+            username: p.username,
+            password: password,
+            path: p.share,
+            expectedHostFingerprint: p.hostFingerprint,
+          ),
+          remotePath: entry.path,
+          destinationPath: temporary!.path,
+          expectedSizeBytes: entry.sizeBytes,
+          resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
+          onProgress: (received, total) {
+            // Persist every measured offset even if this screen is disposed.
+            // Transfer execution belongs to the app-scoped dispatcher, not
+            // to this widget's visual lifecycle.
+            progressWrites = progressWrites.then(
+              (_) => reportProgress(received),
+            );
+            if (!mounted) return;
+            setState(() {
+              downloadReceived = received;
+              downloadTotal = total;
+            });
+          },
+          control: control,
+        );
+        await progressWrites;
+      }
+
+      if (p.protocol == StorageProtocol.smb) {
+        await _transferDispatcher.attachControlled(
+          taskId,
+          execute: (task, reportProgress, control) =>
+              executeDownload(task, reportProgress, control: control),
+        );
+      } else {
+        await _transferDispatcher.attach(
+          taskId,
+          execute: (task, reportProgress) =>
+              executeDownload(task, reportProgress),
+        );
+      }
+
+      final finishedTask = (await queue.list())
+          .where((item) => item.id == taskId)
+          .firstOrNull;
+      if (finishedTask?.status == TransferStatus.paused) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(_tr(context,
+              'Скачивание приостановлено. Полученные данные сохранены.',
+              'Download paused. Received data has been saved.')),
+          ));
+        }
+        return;
+      }
       if (!mounted) return;
       final savedUri = await FilePicker.saveFileFromStream(
         fileName: entry.name,
