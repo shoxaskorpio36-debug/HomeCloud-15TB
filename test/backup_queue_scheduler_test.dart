@@ -32,6 +32,20 @@ class _EmptyManifest implements BackupManifestRepository {
   }) async => false;
 }
 
+
+BackupFolderBinding _binding(String profileId) => BackupFolderBinding(
+  profileId: profileId,
+  deviceId: 'DEV-0123456789ABCDEF0123456789ABCDEF',
+  deviceRootPath: 'Devices/Phone_A',
+  photosPath: 'Devices/Phone_A/Photos',
+  videosPath: 'Devices/Phone_A/Videos',
+  documentsPath: 'Devices/Phone_A/Documents',
+  sharedRootPath: 'Shared',
+  sharedPhotosPath: 'Shared/Photos',
+  sharedVideosPath: 'Shared/Videos',
+  sharedDocumentsPath: 'Shared/Documents',
+);
+
 void main() {
   test('queues only candidates as automatic backup tasks and deduplicates scans', () async {
     final queue = TransferQueueManager(store: _MemoryQueueStore());
@@ -55,6 +69,7 @@ void main() {
     final first = await scheduler.enqueueCandidates(
       candidates: [item],
       profileId: 'nas-profile',
+      folderBinding: _binding('nas-profile'),
     );
     final second = await scheduler.enqueueCandidates(
       candidates: [item],
@@ -97,10 +112,12 @@ void main() {
     final first = await scheduler.enqueueCandidates(
       candidates: [item],
       profileId: 'nas-one',
+      folderBinding: _binding('nas-one'),
     );
     final second = await scheduler.enqueueCandidates(
       candidates: [item],
       profileId: 'nas-two',
+      folderBinding: _binding('nas-two'),
     );
 
     expect(first.enqueued, 1);
@@ -143,7 +160,7 @@ void main() {
       resolveKind: (_) => TransferKind.backupDocument,
     );
     await expectLater(
-      scheduler.enqueueCandidates(candidates: [], profileId: ' '),
+      scheduler.enqueueCandidates(candidates: [], profileId: ' ', folderBinding: _binding(' ')),
       throwsArgumentError,
     );
   });
