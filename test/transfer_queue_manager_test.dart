@@ -317,4 +317,24 @@ void main() {
     await expectLater(manager.remove('task-1'), throwsStateError);
     expect((await manager.list()).single.status, TransferStatus.running);
   });
+
+  test('real persisted queue survives a fresh manager and recovers exact progress', () async {
+    SharedPreferences.setMockInitialValues({});
+    final firstProcess = TransferQueueManager(store: TransferQueueStore());
+    await firstProcess.enqueue(task(id: 'persisted-restart', totalBytes: 2000));
+    await firstProcess.markRunning('persisted-restart');
+    await firstProcess.updateProgress('persisted-restart', 875);
+
+    // A new store and manager instance read the serialized SharedPreferences data.
+    final secondProcess = TransferQueueManager(store: TransferQueueStore());
+    final recovered = (await secondProcess.recoverInterruptedTasks()).single;
+
+    expect(recovered.id, 'persisted-restart');
+    expect(recovered.status, TransferStatus.paused);
+    expect(recovered.totalBytes, 2000);
+    expect(recovered.transferredBytes, 875);
+    expect(recovered.progress, 0.4375);
+    expect(recovered.attempts, 1);
+  });
+
 }
