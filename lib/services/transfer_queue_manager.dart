@@ -140,8 +140,9 @@ class TransferQueueManager {
 
   Future<void> remove(String id) => _serialized(() async {
     final tasks = await _store.load();
-    final task = tasks.where((item) => item.id == id).firstOrNull;
-    if (task == null) return;
+    final index = tasks.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    final task = tasks[index];
     if (task.status == TransferStatus.running) {
       throw StateError('Нельзя удалить задачу во время передачи.');
     }
