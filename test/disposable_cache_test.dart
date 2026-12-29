@@ -81,6 +81,32 @@ void main() {
     expect(await cache.thumbnailBytesUsed(), 3);
   });
 
+  test('concurrent thumbnail writes leave one complete cache entry', () async {
+    final first = List<int>.filled(4096, 17);
+    final second = List<int>.filled(4096, 29);
+    await Future.wait([
+      cache.putThumbnail('race', first),
+      cache.putThumbnail('race', second),
+    ]);
+    final stored = await cache.getThumbnail('race');
+    expect(stored, isNotNull);
+    expect(stored, anyOf(equals(first), equals(second)));
+    final leftovers = Directory('${root.path}/thumbnails')
+        .listSync()
+        .where((entity) => entity.path.endsWith('.tmp'));
+    expect(leftovers, isEmpty);
+  });
+
+  test('thumbnail cache rejects an entry that exceeds the current limit', () async {
+    await cache.putThumbnail('within-limit', List<int>.filled(8, 1));
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 4,
+      clock: () => now,
+    );
+    expect(await cache.getThumbnail('within-limit'), isNull);
+  });
+
   test('oversized thumbnail is not cached', () async {
     await cache.putThumbnail('large', [1, 2, 3, 4, 5, 6]);
     expect(await cache.getThumbnail('large'), isNull);
