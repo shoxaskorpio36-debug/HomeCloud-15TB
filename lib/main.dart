@@ -171,7 +171,7 @@ class _HomeShellState extends State<HomeShell> {
       HomePage(profile: profiles.isEmpty ? null : profiles.last),
       FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
-      const TransferQueuePage(),
+      TransferQueuePage(queue: _transferQueue),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
     return Scaffold(
