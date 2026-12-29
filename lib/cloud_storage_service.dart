@@ -272,7 +272,7 @@ class CloudStorageService {
               throw StateError('SMB-сервер вернул больше данных, чем запрошено. Частичная копия сохранена; результат не принят.');
             }
             await output.writeFrom(bytes);
-            position = position + bytes.length.toInt();
+            position = (position + bytes.length.toInt()).toInt();
             await output.flush();
             onProgress?.call(position, remoteSize);
           }
