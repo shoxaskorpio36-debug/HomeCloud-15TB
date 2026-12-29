@@ -269,7 +269,7 @@ class CloudStorageService {
               throw StateError('SMB-передача остановилась до получения полного файла.');
             }
             await output.writeFrom(bytes);
-            position += bytes.length;
+            position += bytes.length.toInt();
             await output.flush();
             onProgress?.call(position, remoteSize);
           }
