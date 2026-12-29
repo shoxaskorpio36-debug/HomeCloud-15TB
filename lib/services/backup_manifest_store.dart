@@ -25,10 +25,16 @@ class BackupManifestStore implements BackupManifestRepository {
 
   BackupManifestStore._(this._database);
 
-  static Future<BackupManifestStore> open() async {
-    final directory = await getApplicationSupportDirectory();
-    final database = await openDatabase(
-      p.join(directory.path, _databaseName),
+  static Future<BackupManifestStore> open({
+    String? databasePath,
+    DatabaseFactory? factory,
+  }) async {
+    final resolvedPath = databasePath ?? p.join(
+      (await getApplicationSupportDirectory()).path,
+      _databaseName,
+    );
+    final database = await (factory ?? databaseFactory).openDatabase(
+      resolvedPath,
       version: 2,
       onCreate: (db, version) async {
         await _createTable(db);
