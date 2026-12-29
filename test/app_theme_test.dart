@@ -33,4 +33,24 @@ void main() {
       expect(theme.navigationBarTheme.backgroundColor, isNotNull);
     }
   });
+
+  test('semantic palette follows every selectable theme', () {
+    final palettes = AppThemeStyle.values.map((style) =>
+      AppThemeCatalog.theme(style).extension<AppThemePalette>()).toList();
+    expect(palettes, everyElement(isNotNull));
+    expect(palettes.map((p) => p!.background).toSet().length, 3);
+    expect(palettes.map((p) => p!.primary).toSet().length, 3);
+    for (final palette in palettes.cast<AppThemePalette>()) {
+      expect(palette.surface, isNot(palette.background));
+      expect(palette.outline, isNot(palette.surface));
+    }
+  });
+
+  test('semantic palette supports copy and interpolation', () {
+    final first = AppThemeCatalog.theme(AppThemeStyle.darkTech).extension<AppThemePalette>()!;
+    final second = AppThemeCatalog.theme(AppThemeStyle.midnight).extension<AppThemePalette>()!;
+    expect(first.copyWith(primary: Colors.amber).primary, Colors.amber);
+    expect(first.lerp(second, 0), first);
+    expect(first.lerp(second, 1), second);
+  });
 }
