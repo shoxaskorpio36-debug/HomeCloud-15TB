@@ -193,7 +193,7 @@ class CloudStorageService {
   static bool isSafeRemoteFileName(String name) =>
       name.isNotEmpty && name != '.' && name != '..' &&
       !RegExp(r'[/\\]').hasMatch(name) &&
-      !RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(name);
+      !RegExp(r'[\x00-\x1F\x7F]').hasMatch(name);
 
   /// Adds a new file to an existing SMB directory without replacing anything.
   /// Other protocols stay disabled until their clients expose a verified
