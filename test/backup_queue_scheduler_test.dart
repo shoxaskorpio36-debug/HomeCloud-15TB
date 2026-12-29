@@ -161,7 +161,7 @@ void main() {
       resolveKind: (_) => TransferKind.backupDocument,
     );
     await expectLater(
-      scheduler.enqueueCandidates(candidates: [], profileId: ' ', folderBinding: _binding(' ')),
+      scheduler.enqueueCandidates(candidates: [], profileId: ' ', folderBinding: _binding('valid-profile')),
       throwsArgumentError,
     );
   });
