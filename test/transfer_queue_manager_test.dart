@@ -87,14 +87,14 @@ void main() {
 
     // A new manager instance represents a fresh app process after restart.
     final afterRestart = TransferQueueManager();
-    final recovered = (await afterRestart.list()).single;
+    final recovered = (await afterRestart.recoverInterruptedTasks()).single;
     expect(recovered.status, TransferStatus.paused);
     expect(recovered.transferredBytes, 400);
     expect(recovered.progress, 0.4);
     expect(recovered.error, contains('прервалась'));
 
     // Recovery is idempotent and does not keep changing the task.
-    final secondRead = (await afterRestart.list()).single;
+    final secondRead = (await afterRestart.recoverInterruptedTasks()).single;
     expect(secondRead.status, TransferStatus.paused);
     expect(secondRead.transferredBytes, 400);
   });
