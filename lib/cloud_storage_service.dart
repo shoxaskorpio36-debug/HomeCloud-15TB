@@ -189,6 +189,12 @@ class CloudStorageService {
   static bool canSafelyUploadSize(int sizeBytes) =>
       sizeBytes >= 0 && sizeBytes <= safeExclusiveUploadLimitBytes;
 
+  /// Accepts one plain remote filename, never a path or a parent-directory token.
+  static bool isSafeRemoteFileName(String name) =>
+      name.isNotEmpty && name != '.' && name != '..' &&
+      !RegExp(r'[/\\]').hasMatch(name) &&
+      !RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(name);
+
   /// Adds a new file to an existing SMB directory without replacing anything.
   /// Other protocols stay disabled until their clients expose a verified
   /// server-side exclusive-create operation.
@@ -222,6 +228,9 @@ class CloudStorageService {
     }
     final fileName = remoteFileName ??
         (localFile.uri.pathSegments.isEmpty ? '' : localFile.uri.pathSegments.last);
+    if (!isSafeRemoteFileName(fileName)) {
+      throw ArgumentError('Недопустимое имя файла. Используйте обычное имя без путей и управляющих символов.');
+    }
     final directory = RemotePath.normalizeDirectory(remoteDirectory);
     final remotePath = RemotePath.child(directory, fileName);
 
