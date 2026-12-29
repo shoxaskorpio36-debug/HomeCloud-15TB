@@ -3,8 +3,8 @@ import 'package:homecloud15tb/services/upload_resume_checkpoint.dart';
 
 void main() {
   final created = DateTime.utc(2026, 12, 29);
-  final prefix = 'a' * 64;
-  final sourceHash = 'b' * 64;
+  const prefix = 'a' * 64;
+  const sourceHash = 'b' * 64;
 
   UploadResumeCheckpoint makeCheckpoint({
     int offset = 1024,
