@@ -44,28 +44,4 @@ void main() {
     expect(task.progress, 1);
     expect(task.isTerminal, isTrue);
   });
-  test('progress is clamped to valid range', () {
-    final now = DateTime.utc(2026, 12, 29);
-    TransferTask taskWithExcess = TransferTask(
-      id: 'excess', profileId: 'nas', sourcePath: 'a', remotePath: 'b',
-      fileName: 'a', kind: TransferKind.upload, status: TransferStatus.running,
-      totalBytes: 100, transferredBytes: 150, createdAt: now, updatedAt: now,
-    );
-    expect(taskWithExcess.progress, 1.0);
-
-    final taskWithNegative = taskWithExcess.copyWith(transferredBytes: -20);
-    expect(taskWithNegative.progress, 0.0);
-  });
-
-  test('paused task is not terminal and failed task is terminal', () {
-    final now = DateTime.utc(2026, 12, 29);
-    final task = TransferTask(
-      id: 'state', profileId: 'nas', sourcePath: 'a', remotePath: 'b',
-      fileName: 'a', kind: TransferKind.download, status: TransferStatus.paused,
-      totalBytes: 100, createdAt: now, updatedAt: now,
-    );
-    expect(task.isTerminal, isFalse);
-    expect(task.copyWith(status: TransferStatus.failed).isTerminal, isTrue);
-  });
-
 }

@@ -1,0 +1,82 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:homecloud15tb/models/transfer_task.dart';
+import 'package:homecloud15tb/services/transfer_queue_manager.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  TransferTask task({String id = 'task-1', int maxAttempts = 2}) {
+    final now = DateTime.utc(2026, 12, 29);
+    return TransferTask(
+      id: id,
+      profileId: 'nas',
+      sourcePath: '/phone/file.jpg',
+      remotePath: '/Photos/file.jpg',
+      fileName: 'file.jpg',
+      kind: TransferKind.upload,
+      status: TransferStatus.queued,
+      totalBytes: 1000,
+      createdAt: now,
+      updatedAt: now,
+      maxAttempts: maxAttempts,
+    );
+  }
+
+  test('queue persists a task and rejects duplicate IDs', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task());
+    expect((await manager.list()).single.id, 'task-1');
+    await expectLater(manager.enqueue(task()), throwsStateError);
+  });
+
+  test('task transitions through running, progress and completed', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task());
+    final running = await manager.markRunning('task-1');
+    expect(running.status, TransferStatus.running);
+    expect(running.attempts, 1);
+
+    final progress = await manager.updateProgress('task-1', 1400);
+    expect(progress.transferredBytes, 1000);
+    expect(progress.progress, 1);
+
+    final completed = await manager.complete('task-1');
+    expect(completed.status, TransferStatus.completed);
+    expect(completed.completedAt, isNotNull);
+    expect(completed.isTerminal, isTrue);
+  });
+
+  test('failed transfers retry within the configured attempt limit', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task(maxAttempts: 1));
+    await manager.markRunning('task-1');
+    final failed = await manager.fail('task-1', 'network unavailable');
+    expect(failed.status, TransferStatus.failed);
+    expect(failed.error, 'network unavailable');
+    await expectLater(manager.markRunning('task-1'), throwsStateError);
+  });
+
+  test('retry from start resets partial progress and error', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task());
+    await manager.markRunning('task-1');
+    await manager.updateProgress('task-1', 400);
+    await manager.pause('task-1');
+
+    final queued = await manager.retryFromStart('task-1');
+    expect(queued.status, TransferStatus.queued);
+    expect(queued.transferredBytes, 0);
+    expect(queued.error, isNull);
+  });
+
+  test('running task cannot be removed', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task());
+    await manager.markRunning('task-1');
+    await expectLater(manager.remove('task-1'), throwsStateError);
+    expect((await manager.list()).single.status, TransferStatus.running);
+  });
+}

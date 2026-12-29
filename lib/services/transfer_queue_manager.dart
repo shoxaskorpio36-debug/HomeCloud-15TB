@@ -1,0 +1,166 @@
+import 'dart:async';
+
+import '../models/transfer_task.dart';
+import 'transfer_queue_store.dart';
+
+/// Serializes queue state changes so concurrent UI/progress callbacks cannot
+/// overwrite newer persisted task snapshots.
+class TransferQueueManager {
+  final TransferQueueStore _store;
+  Future<void> _tail = Future<void>.value();
+
+  TransferQueueManager({TransferQueueStore? store})
+      : _store = store ?? TransferQueueStore();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _tail = _tail.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stack) {
+        completer.completeError(error, stack);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<List<TransferTask>> list() => _serialized(_store.load);
+
+  Future<void> enqueue(TransferTask task) => _serialized(() async {
+    if (task.id.trim().isEmpty) throw ArgumentError('У задачи должен быть ID.');
+    if (task.totalBytes < 0 || task.transferredBytes < 0 ||
+        task.transferredBytes > task.totalBytes) {
+      throw ArgumentError('Некорректный размер задачи передачи.');
+    }
+    if (task.status != TransferStatus.queued) {
+      throw ArgumentError('Новая задача должна иметь статус «в очереди».');
+    }
+    final tasks = await _store.load();
+    if (tasks.any((item) => item.id == task.id)) {
+      throw StateError('Задача с таким ID уже существует.');
+    }
+    await _store.save([...tasks, task]);
+  });
+
+  Future<TransferTask> markRunning(String id) => _serialized(() async {
+    final task = await _require(id);
+    if (task.status != TransferStatus.queued &&
+        task.status != TransferStatus.retrying) {
+      throw StateError('Эту задачу нельзя запустить из текущего состояния.');
+    }
+    if (task.attempts >= task.maxAttempts) {
+      throw StateError('Исчерпано число попыток передачи.');
+    }
+    final updated = task.copyWith(
+      status: TransferStatus.running,
+      attempts: task.attempts + 1,
+      clearError: true,
+    );
+    await _replace(updated);
+    return updated;
+  });
+
+  Future<TransferTask> updateProgress(String id, int transferredBytes) =>
+      _serialized(() async {
+        final task = await _require(id);
+        if (task.status != TransferStatus.running) {
+          throw StateError('Прогресс можно обновлять только у активной задачи.');
+        }
+        if (transferredBytes < 0) {
+          throw ArgumentError('Получен отрицательный объём передачи.');
+        }
+        final bounded = task.totalBytes == 0
+            ? 0
+            : transferredBytes.clamp(0, task.totalBytes).toInt();
+        final updated = task.copyWith(transferredBytes: bounded);
+        await _replace(updated);
+        return updated;
+      });
+
+  Future<TransferTask> pause(String id) => _serialized(() async {
+    final task = await _require(id);
+    if (task.status != TransferStatus.running &&
+        task.status != TransferStatus.queued &&
+        task.status != TransferStatus.retrying) {
+      throw StateError('Эту задачу нельзя приостановить.');
+    }
+    final updated = task.copyWith(status: TransferStatus.paused);
+    await _replace(updated);
+    return updated;
+  });
+
+  Future<TransferTask> complete(String id) => _serialized(() async {
+    final task = await _require(id);
+    if (task.status != TransferStatus.running) {
+      throw StateError('Завершить можно только активную задачу.');
+    }
+    final updated = task.copyWith(
+      status: TransferStatus.completed,
+      transferredBytes: task.totalBytes,
+      completedAt: DateTime.now(),
+      clearError: true,
+    );
+    await _replace(updated);
+    return updated;
+  });
+
+  Future<TransferTask> fail(String id, String reason) =>
+      _serialized(() async {
+        final task = await _require(id);
+        if (task.status != TransferStatus.running) {
+          throw StateError('Ошибка может быть записана только для активной задачи.');
+        }
+        final canRetry = task.attempts < task.maxAttempts;
+        final updated = task.copyWith(
+          status: canRetry ? TransferStatus.retrying : TransferStatus.failed,
+          error: reason,
+        );
+        await _replace(updated);
+        return updated;
+      });
+
+  /// Re-queues a paused/failed job from byte zero. True byte-level resume is
+  /// deliberately not claimed until each protocol supports safe partial files.
+  Future<TransferTask> retryFromStart(String id) => _serialized(() async {
+    final task = await _require(id);
+    if (task.status != TransferStatus.paused &&
+        task.status != TransferStatus.failed) {
+      throw StateError('Повторить можно только приостановленную или неудачную задачу.');
+    }
+    final updated = task.copyWith(
+      status: TransferStatus.queued,
+      transferredBytes: 0,
+      attempts: 0,
+      clearError: true,
+      completedAt: null,
+    );
+    await _replace(updated);
+    return updated;
+  });
+
+  Future<void> remove(String id) => _serialized(() async {
+    final tasks = await _store.load();
+    final task = tasks.where((item) => item.id == id).firstOrNull;
+    if (task == null) return;
+    if (task.status == TransferStatus.running) {
+      throw StateError('Нельзя удалить задачу во время передачи.');
+    }
+    await _store.remove(id);
+  });
+
+  Future<TransferTask> _require(String id) async {
+    final tasks = await _store.load();
+    for (final task in tasks) {
+      if (task.id == id) return task;
+    }
+    throw StateError('Задача передачи не найдена.');
+  }
+
+  Future<void> _replace(TransferTask updated) async {
+    final tasks = await _store.load();
+    final index = tasks.indexWhere((task) => task.id == updated.id);
+    if (index < 0) throw StateError('Задача передачи не найдена.');
+    tasks[index] = updated;
+    await _store.save(tasks);
+  }
+}
