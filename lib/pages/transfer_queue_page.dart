@@ -128,8 +128,8 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
             ]),
             const SizedBox(height: 17),
             if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
-              const Center(child: Padding(
-                padding: EdgeInsets.all(32),
+              Center(child: Padding(
+                padding: const EdgeInsets.all(32),
                 child: CircularProgressIndicator(color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan),
               ))
             else if (snapshot.hasError)
