@@ -148,6 +148,25 @@ void main() {
     expect(leftovers, isEmpty);
   });
 
+  test('concurrent writes of the same byte list use distinct temporary files', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 8192,
+      clock: () => now,
+    );
+    final sharedBytes = List<int>.filled(4096, 23);
+    await Future.wait([
+      cache.putThumbnail('same-buffer', sharedBytes),
+      cache.putThumbnail('same-buffer', sharedBytes),
+      cache.putThumbnail('same-buffer', sharedBytes),
+    ]);
+    expect(await cache.getThumbnail('same-buffer'), sharedBytes);
+    final leftovers = Directory('${root.path}/thumbnails')
+        .listSync()
+        .where((entity) => entity.path.endsWith('.tmp'));
+    expect(leftovers, isEmpty);
+  });
+
   test('thumbnail cache rejects an entry that exceeds the current limit', () async {
     cache = DisposableCache(
       cacheDirectory: root,
