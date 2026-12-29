@@ -152,10 +152,20 @@ class DisposableCache {
     final temp = File(
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.${identityHashCode(bytes)}.tmp',
     );
-    await temp.writeAsBytes(bytes, flush: true);
-    // On Android/Linux rename replaces the target atomically, avoiding a
-    // window where readers observe a missing cache entry.
-    await temp.rename(target.path);
+    try {
+      await temp.writeAsBytes(bytes, flush: true);
+      // On Android/Linux rename replaces the target atomically, avoiding a
+      // window where readers observe a missing cache entry.
+      await temp.rename(target.path);
+    } finally {
+      // A failed rename (for example, because the target became a directory)
+      // must not accumulate abandoned temporary files inside the cache.
+      try {
+        if (await temp.exists()) await temp.delete();
+      } on FileSystemException {
+        // Cleanup is best-effort and must not hide the original write error.
+      }
+    }
   }
 }
 
