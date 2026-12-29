@@ -12,9 +12,13 @@ class _MemoryQueueStore extends TransferQueueStore {
   @override
   Future<List<TransferTask>> load() async => List.of(tasks);
   @override
-  Future<void> save(List<TransferTask> value) async => tasks = List.of(value);
+  Future<void> save(List<TransferTask> value) async {
+    tasks = List.of(value);
+  }
   @override
-  Future<void> remove(String id) async => tasks.removeWhere((task) => task.id == id);
+  Future<void> remove(String id) async {
+    tasks.removeWhere((task) => task.id == id);
+  }
 }
 
 class _EmptyManifest implements BackupManifestRepository {
