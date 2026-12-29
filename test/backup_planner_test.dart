@@ -134,4 +134,56 @@ void main() {
       throwsArgumentError,
     );
   });
+  test('rejects unsafe remote file paths', () async {
+    final planner = BackupPlanner(manifest: _MemoryManifest());
+    final fingerprint = BackupFileFingerprint(
+      sourceId: 'doc:unsafe',
+      localPath: '/local/doc.txt',
+      sha256: 'd' * 64,
+      sizeBytes: 10,
+      lastModified: DateTime.utc(2026, 12, 29),
+    );
+    for (final path in [
+      '../outside.txt',
+      'Photos/../outside.txt',
+      r'Photos\\outside.txt',
+      'Photos/hidden/..',
+      'Photos/file.txt/',
+      'Photos/file\nname.txt',
+    ]) {
+      await expectLater(
+        planner.evaluate(
+          profileId: 'nas-a',
+          fingerprint: fingerprint,
+          remotePath: path,
+        ),
+        throwsArgumentError,
+        reason: 'Rejected unsafe destination: $path',
+      );
+    }
+  });
+
+  test('accepts a safe relative or absolute remote file path', () async {
+    final planner = BackupPlanner(manifest: _MemoryManifest());
+    final fingerprint = BackupFileFingerprint(
+      sourceId: 'doc:safe',
+      localPath: '/local/doc.txt',
+      sha256: 'e' * 64,
+      sizeBytes: 10,
+      lastModified: DateTime.utc(2026, 12, 29),
+    );
+    final relative = await planner.evaluate(
+      profileId: 'nas-a',
+      fingerprint: fingerprint,
+      remotePath: 'Documents/report.pdf',
+    );
+    final absolute = await planner.evaluate(
+      profileId: 'nas-a',
+      fingerprint: fingerprint,
+      remotePath: '/Documents/report.pdf',
+    );
+    expect(relative.needsUpload, isTrue);
+    expect(absolute.needsUpload, isTrue);
+  });
+
 }
