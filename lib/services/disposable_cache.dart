@@ -8,6 +8,9 @@ import '../models/remote_file_entry.dart';
 /// Disposable cache only. Its directory is isolated from durable app state,
 /// downloaded files and transfer partials.
 class DisposableCache {
+  // Synchronous sequence prevents same-isolate writers from sharing a temp path
+  // even when they write the same List<int> instance in the same microsecond.
+  static int _tempFileSequence = 0;
   DisposableCache({
     required Directory cacheDirectory,
     this.listingTtl = const Duration(minutes: 5),
@@ -187,8 +190,9 @@ class DisposableCache {
 
   Future<void> _writeAtomically(File target, List<int> bytes) async {
     await target.parent.create(recursive: true);
+    final sequence = _tempFileSequence++;
     final temp = File(
-      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.${identityHashCode(bytes)}.tmp',
+      '${target.path}.${pid}.${DateTime.now().microsecondsSinceEpoch}.$sequence.${identityHashCode(bytes)}.tmp',
     );
     try {
       await temp.writeAsBytes(bytes, flush: true);
