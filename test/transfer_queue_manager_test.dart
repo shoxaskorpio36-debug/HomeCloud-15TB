@@ -44,6 +44,22 @@ void main() {
     );
   }
 
+  test('corrupt persisted queue is reported instead of treated as empty', () async {
+    SharedPreferences.setMockInitialValues({
+      'home_cloud_transfer_queue_v1': '{invalid-json',
+    });
+    final store = TransferQueueStore();
+
+    await expectLater(
+      store.load(),
+      throwsA(isA<StateError>().having(
+        (error) => error.message,
+        'message',
+        contains('исходные данные оставлены без изменений'),
+      )),
+    );
+  });
+
   test('queue persists a task and rejects duplicate IDs', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
