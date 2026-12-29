@@ -377,6 +377,22 @@ class _HomeShellState extends State<HomeShell> {
       TransferQueuePage(
         queue: _transferQueue,
         onResume: (task) => _resumeSavedDownload(context, task, profiles),
+        canPause: (task) => task.kind == TransferKind.download &&
+            profiles.any((profile) =>
+                '${profile.protocol.name}|${profile.host}|${profile.port}|${profile.share}|${profile.username}' ==
+                    task.profileId &&
+                profile.protocol == StorageProtocol.smb),
+        onPause: (task) async {
+          try {
+            await _transferDispatcher.pause(task.id);
+          } catch (error) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('Не удалось приостановить передачу: ${error.toString().replaceFirst('Bad state: ', '')}'),
+              ));
+            }
+          }
+        },
       ),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
