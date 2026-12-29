@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homecloud15tb/models/remote_file_entry.dart';
@@ -115,6 +118,23 @@ void main() {
       clock: () => now,
     );
     expect(await cache.getThumbnail('within-limit'), isNull);
+  });
+
+  test('failed atomic write removes its temporary cache file', () async {
+    final key = 'blocked-target';
+    final hashedKey = sha256.convert(utf8.encode(key)).toString();
+    final blockedTarget = Directory('${root.path}/thumbnails/$hashedKey');
+    await blockedTarget.create(recursive: true);
+
+    await expectLater(
+      cache.putThumbnail(key, [1, 2, 3]),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    final leftovers = Directory('${root.path}/thumbnails')
+        .listSync()
+        .where((entity) => entity.path.endsWith('.tmp'));
+    expect(leftovers, isEmpty);
   });
 
   test('oversized thumbnail is not cached', () async {
