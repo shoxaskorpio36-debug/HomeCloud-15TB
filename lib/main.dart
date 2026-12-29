@@ -669,7 +669,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
   }
 
   String _listingCacheKey(StorageProfile profile, String directory) =>
-      '${_profileKey(profile)}|$directory';
+      // A changed pinned host identity must not reuse snapshots from the old host.
+      '${_profileKey(profile)}|host-key:${profile.hostFingerprint}|$directory';
 
   String _profileKey(StorageProfile p) =>
       '${p.protocol.name}|${p.host}|${p.port}|${p.share}|${p.username}';
