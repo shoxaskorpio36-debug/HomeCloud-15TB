@@ -26,12 +26,12 @@ void main() {
   test('skips only an exact previously verified content and destination', () async {
     final manifest = _MemoryManifest();
     final planner = BackupPlanner(manifest: manifest);
-    const fingerprint = BackupFileFingerprint(
+    final fingerprint = BackupFileFingerprint(
       sourceId: 'photo:123',
       localPath: '/local/photo.jpg',
       sha256: 'a' * 64,
       sizeBytes: 120,
-      lastModified: null,
+      lastModified: DateTime.utc(2026, 12, 29),
     );
     manifest.add('photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
 
@@ -53,7 +53,7 @@ void main() {
     final planner = BackupPlanner(manifest: manifest);
     manifest.add('photo:123', 'a' * 64, 120, '/Photos/photo.jpg');
 
-    const changed = BackupFileFingerprint(
+    final changed = BackupFileFingerprint(
       sourceId: 'photo:123',
       localPath: '/local/photo.jpg',
       sha256: 'b' * 64,
@@ -70,7 +70,7 @@ void main() {
 
   test('rejects empty remote path', () async {
     final planner = BackupPlanner(manifest: _MemoryManifest());
-    const fingerprint = BackupFileFingerprint(
+    final fingerprint = BackupFileFingerprint(
       sourceId: 'doc:1',
       localPath: '/local/doc.txt',
       sha256: 'c' * 64,
