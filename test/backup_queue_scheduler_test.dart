@@ -25,6 +25,7 @@ class _MemoryQueueStore extends TransferQueueStore {
 class _EmptyManifest implements BackupManifestRepository {
   @override
   Future<bool> contains({
+    required String profileId,
     required String sourceId,
     required String sha256,
     required int sizeBytes,
@@ -59,6 +60,7 @@ void main() {
     );
     final item = await planner.evaluate(
       fingerprint: fingerprint,
+      profileId: 'nas-profile',
       remotePath: '/Photos/photo.jpg',
     );
     final scheduler = BackupQueueScheduler(
@@ -96,6 +98,7 @@ void main() {
     final queue = TransferQueueManager(store: _MemoryQueueStore());
     final planner = BackupPlanner(manifest: _EmptyManifest());
     final item = await planner.evaluate(
+      profileId: 'nas-one',
       fingerprint: BackupFileFingerprint(
         sourceId: 'photo:shared',
         localPath: '/phone/DCIM/shared.jpg',
@@ -134,6 +137,7 @@ void main() {
     final queue = TransferQueueManager(store: _MemoryQueueStore());
     final planner = BackupPlanner(manifest: _EmptyManifest());
     final item = await planner.evaluate(
+      profileId: 'nas',
       fingerprint: BackupFileFingerprint(
         sourceId: 'doc:1',
         localPath: '/phone/report.pdf',
@@ -177,6 +181,7 @@ void main() {
     );
     final item = await planner.evaluate(
       fingerprint: fingerprint,
+      profileId: 'nas-profile',
       remotePath: 'legacy/holiday.jpg',
     );
     final binding = BackupFolderBinding(
