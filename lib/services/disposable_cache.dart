@@ -1,7 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
-
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
@@ -138,7 +136,8 @@ class DisposableCache {
     for (final item in records) {
       if (total <= maxThumbnailBytes) break;
       await item.file.delete();
-      total = math.max(0, total - item.size);
+      total -= item.size;
+      if (total < 0) total = 0;
     }
   }
 
