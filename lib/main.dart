@@ -77,12 +77,6 @@ Future<void> _resumeSavedDownload(
 
   final messenger = ScaffoldMessenger.of(context);
   try {
-    const secure = FlutterSecureStorage();
-    final password = await secure.read(key: _credentialKey(profile));
-    if (password == null) {
-      throw StateError('Пароль профиля не найден в защищённом хранилище.');
-    }
-
     final support = await getApplicationSupportDirectory();
     final resumeKey = sha256.convert(utf8.encode(
       '${profileId}|${task.remotePath}',
@@ -90,10 +84,38 @@ Future<void> _resumeSavedDownload(
     final partial = File('${support.path}/homecloud-resume/$resumeKey.part');
     await partial.parent.create(recursive: true);
 
+    // Completed transfers may retain a partial file when the save dialog was
+    // cancelled. Saving it again is a local operation; no network is started.
+    if (task.status == TransferStatus.completed) {
+      if (!await partial.exists()) {
+        throw StateError('Временная копия отсутствует: возможно, файл уже сохранён на телефон.');
+      }
+      final saved = await FilePicker.saveFileFromStream(
+        fileName: task.fileName,
+        data: partial.openRead().map((chunk) => Uint8List.fromList(chunk)),
+        mimeType: 'application/octet-stream',
+        dialogTitle: 'Сохранить файл на телефон',
+      );
+      if (saved != null && await partial.exists()) {
+        await partial.delete();
+        messenger.showSnackBar(SnackBar(content: Text('Файл «${task.fileName}» сохранён на телефон.')));
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('Сохранение отменено. Временная копия оставлена.')));
+      }
+      return;
+    }
+
     if (task.status == TransferStatus.paused || task.status == TransferStatus.failed) {
       await _transferQueue.retry(task.id);
-    } else if (task.status != TransferStatus.queued) {
+    } else if (task.status != TransferStatus.queued &&
+               task.status != TransferStatus.retrying) {
       throw StateError('Задача больше не ожидает возобновления.');
+    }
+
+    const secure = FlutterSecureStorage();
+    final password = await secure.read(key: _credentialKey(profile));
+    if (password == null) {
+      throw StateError('Пароль профиля не найден в защищённом хранилище.');
     }
 
     final connection = CloudConnection(
