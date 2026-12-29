@@ -19,11 +19,14 @@ class ResumeIntegrity {
     final sink = _DigestSink();
     final converter = sha256.startChunkedConversion(sink);
     var count = 0;
-    await for (final chunk in file.openRead(0, length)) {
-      converter.add(chunk);
-      count += chunk.length;
+    try {
+      await for (final chunk in file.openRead(0, length)) {
+        converter.add(chunk);
+        count += chunk.length;
+      }
+    } finally {
+      converter.close();
     }
-    converter.close();
     if (count != length) {
       throw StateError('Локальная частичная копия неожиданно изменилась.');
     }
@@ -41,25 +44,28 @@ class ResumeIntegrity {
     final sink = _DigestSink();
     final converter = sha256.startChunkedConversion(sink);
     var position = 0;
-    while (position < length) {
-      final remaining = length - position;
-      final requestedLength = remaining < chunkSize ? remaining : chunkSize;
-      final bytes = await readRange(
-        offset: position,
-        length: requestedLength,
-      );
-      if (bytes.isEmpty) {
-        throw StateError('Не удалось проверить уже скачанную часть файла.');
-      }
-      if (bytes.length > requestedLength) {
-        throw StateError(
-          'Сервер вернул лишние данные при проверке целостности файла.',
+    try {
+      while (position < length) {
+        final remaining = length - position;
+        final requestedLength = remaining < chunkSize ? remaining : chunkSize;
+        final bytes = await readRange(
+          offset: position,
+          length: requestedLength,
         );
+        if (bytes.isEmpty) {
+          throw StateError('Не удалось проверить уже скачанную часть файла.');
+        }
+        if (bytes.length > requestedLength) {
+          throw StateError(
+            'Сервер вернул лишние данные при проверке целостности файла.',
+          );
+        }
+        converter.add(bytes);
+        position += bytes.length;
       }
-      converter.add(bytes);
-      position += bytes.length;
+    } finally {
+      converter.close();
     }
-    converter.close();
     return sink.digest.toString();
   }
 
