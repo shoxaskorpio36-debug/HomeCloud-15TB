@@ -59,17 +59,23 @@ void main() {
     await expectLater(manager.markRunning('task-1'), throwsStateError);
   });
 
-  test('retry from start resets partial progress and error', () async {
+  test('retry preserves partial progress and clears the previous error', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
     await manager.markRunning('task-1');
     await manager.updateProgress('task-1', 400);
     await manager.pause('task-1');
 
-    final queued = await manager.retryFromStart('task-1');
+    final queued = await manager.retry('task-1');
     expect(queued.status, TransferStatus.queued);
-    expect(queued.transferredBytes, 0);
+    expect(queued.transferredBytes, 400);
+    expect(queued.progress, 0.4);
+    expect(queued.attempts, 0);
     expect(queued.error, isNull);
+
+    final resumed = await manager.markRunning('task-1');
+    expect(resumed.status, TransferStatus.running);
+    expect(resumed.transferredBytes, 400);
   });
 
   test('running task cannot be removed', () async {
