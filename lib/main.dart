@@ -48,6 +48,100 @@ Future<void> main() async {
 String _tr(BuildContext context, String ru, String en) =>
     Localizations.localeOf(context).languageCode == 'en' ? en : ru;
 
+Future<void> _resumeSavedDownload(
+  BuildContext context,
+  TransferTask task,
+  List<StorageProfile> profiles,
+) async {
+  final profileId = '${task.profileId}';
+  StorageProfile? profile;
+  for (final candidate in profiles) {
+    final key = '${candidate.protocol.name}|${candidate.host}|${candidate.port}|${candidate.share}|${candidate.username}';
+    if (key == profileId) {
+      profile = candidate;
+      break;
+    }
+  }
+  if (profile == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Профиль подключения для этой задачи не найден.')),
+    );
+    return;
+  }
+  if (task.kind != TransferKind.download || profile.protocol != StorageProtocol.smb) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Возобновление этой задачи пока не поддерживается.')),
+    );
+    return;
+  }
+
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    const secure = FlutterSecureStorage();
+    final password = await secure.read(key: _credentialKey(profile));
+    if (password == null) {
+      throw StateError('Пароль профиля не найден в защищённом хранилище.');
+    }
+
+    final support = await getApplicationSupportDirectory();
+    final resumeKey = sha256.convert(utf8.encode(
+      '${profileId}|${task.remotePath}',
+    )).toString();
+    final partial = File('${support.path}/homecloud-resume/$resumeKey.part');
+    await partial.parent.create(recursive: true);
+
+    if (task.status == TransferStatus.paused || task.status == TransferStatus.failed) {
+      await _transferQueue.retry(task.id);
+    } else if (task.status != TransferStatus.queued) {
+      throw StateError('Задача больше не ожидает возобновления.');
+    }
+
+    final connection = CloudConnection(
+      protocol: CloudProtocol.values.byName(profile.protocol.name),
+      host: profile.host,
+      port: int.tryParse(profile.port) ?? profile.protocol.defaultPort,
+      username: profile.username,
+      password: password,
+      path: profile.share,
+      expectedHostFingerprint: profile.hostFingerprint,
+    );
+
+    await _transferDispatcher.attach(
+      task.id,
+      execute: (runningTask, reportProgress) async {
+        await CloudStorageService().downloadFile(
+          connection,
+          remotePath: runningTask.remotePath,
+          destinationPath: partial.path,
+          expectedSizeBytes: runningTask.totalBytes > 0 ? runningTask.totalBytes : null,
+          resumeFilePath: partial.path,
+          onProgress: (received, total) => reportProgress(received),
+        );
+      },
+    );
+
+    if (!await partial.exists()) {
+      throw StateError('После завершения не найден локальный файл.');
+    }
+    final saved = await FilePicker.saveFileFromStream(
+      fileName: task.fileName,
+      data: partial.openRead().map((chunk) => Uint8List.fromList(chunk)),
+      mimeType: 'application/octet-stream',
+      dialogTitle: 'Сохранить файл на телефон',
+    );
+    if (saved != null && await partial.exists()) {
+      await partial.delete();
+      messenger.showSnackBar(SnackBar(content: Text('Файл «${task.fileName}» сохранён на телефон.')));
+    } else {
+      messenger.showSnackBar(const SnackBar(content: Text('Сохранение отменено. Готовая копия оставлена для повторного сохранения.')));
+    }
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(
+      content: Text('Не удалось возобновить передачу: ${error.toString().replaceFirst('Bad state: ', '')}'),
+    ));
+  }
+}
+
 class QueueRecoveryFailureApp extends StatefulWidget {
   final String error;
   const QueueRecoveryFailureApp({super.key, required this.error});
@@ -246,7 +340,10 @@ class _HomeShellState extends State<HomeShell> {
       HomePage(profile: profiles.isEmpty ? null : profiles.last),
       FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
-      TransferQueuePage(queue: _transferQueue),
+      TransferQueuePage(
+        queue: _transferQueue,
+        onResume: (task) => _resumeSavedDownload(context, task, profiles),
+      ),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
     return Scaffold(
