@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'resume_integrity.dart';
+import 'transfer_control.dart';
 
 /// App-owned local writer for a resumable remote download.
 ///
@@ -21,6 +22,7 @@ class ResumableDownloadWriter {
     required RemoteRangeReader readRemote,
     void Function(int received, int? total)? onProgress,
     int chunkSize = ResumeIntegrity.defaultChunkSize,
+    TransferControl? control,
   }) async {
     final lockKey = partialFile.absolute.path;
     if (!_activePartialPaths.add(lockKey)) {
@@ -68,6 +70,7 @@ class ResumableDownloadWriter {
     try {
       var position = offset;
       while (position < remoteSize) {
+        control?.throwIfPauseRequested();
         final remaining = remoteSize - position;
         final requestedLength =
             remaining < chunkSize ? remaining : chunkSize;
@@ -89,6 +92,8 @@ class ResumableDownloadWriter {
         position += bytes.length;
         await output.flush();
         onProgress?.call(position, remoteSize);
+        // Finish and persist the received chunk before honoring a pause.
+        control?.throwIfPauseRequested();
       }
     } finally {
       await output.close();
