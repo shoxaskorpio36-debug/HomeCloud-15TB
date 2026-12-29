@@ -269,7 +269,7 @@ class CloudStorageService {
               throw StateError('SMB-передача остановилась до получения полного файла.');
             }
             await output.writeFrom(bytes);
-            position += bytes.length.toInt();
+            position = position + bytes.length.toInt();
             await output.flush();
             onProgress?.call(position, remoteSize);
           }
@@ -308,7 +308,7 @@ class CloudStorageService {
   Future<String> _hashSmbPrefix(dynamic remote, int length) async {
     final sink = _SingleDigestSink();
     final converter = sha256.startChunkedConversion(sink);
-    var position = 0;
+    int position = 0;
     const chunkSize = 1024 * 1024;
     while (position < length) {
       final remaining = length - position;
