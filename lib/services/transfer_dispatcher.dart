@@ -237,16 +237,40 @@ class TransferDispatcher {
 
   Future<void> _execute(
     TransferTask task,
-    TransferExecutor executor,
+    TransferExecutor? executor,
+    ControlledTransferExecutor? controlledExecutor,
+    TransferControl? control,
   ) async {
     final completer = _completion[task.id];
     try {
-      await executor(task, (bytes) async {
-        await queue.updateProgress(task.id, bytes);
-      });
+      Future<void> reportProgress(int bytes) => queue.updateProgress(task.id, bytes);
+      if (controlledExecutor != null && control != null) {
+        await controlledExecutor(task, reportProgress, control);
+      } else if (executor != null) {
+        await executor(task, reportProgress);
+      } else {
+        throw StateError('Исполнитель передачи не зарегистрирован.');
+      }
       await queue.complete(task.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete();
+      }
+    } on TransferPauseRequested catch (error, stackTrace) {
+      if (control == null || !control.isPauseRequested) {
+        try {
+          await queue.fail(task.id, error.toString());
+        } catch (queueError, queueStack) {
+          if (completer != null && !completer.isCompleted) completer.completeError(queueError, queueStack);
+          return;
+        }
+        if (completer != null && !completer.isCompleted) completer.completeError(error, stackTrace);
+      } else {
+        try {
+          await queue.markPausedAfterExecutorStopped(task.id);
+          if (completer != null && !completer.isCompleted) completer.complete();
+        } catch (queueError, queueStack) {
+          if (completer != null && !completer.isCompleted) completer.completeError(queueError, queueStack);
+        }
       }
     } catch (error, stackTrace) {
       try {
@@ -263,6 +287,8 @@ class TransferDispatcher {
     } finally {
       _active.remove(task.id);
       _executors.remove(task.id);
+      _controlledExecutors.remove(task.id);
+      _controls.remove(task.id);
       _completion.remove(task.id);
       unawaited(_requestPump());
     }
