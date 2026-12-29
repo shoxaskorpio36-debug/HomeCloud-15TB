@@ -119,7 +119,8 @@ class TransferDispatcher {
 
   Future<void> _attachClaimed(
     String taskId, {
-    required TransferExecutor execute,
+    TransferExecutor? execute,
+    ControlledTransferExecutor? controlledExecute,
   }) async {
     final existing = (await queue.list()).where((task) => task.id == taskId);
     if (existing.isEmpty) {
@@ -132,7 +133,13 @@ class TransferDispatcher {
     }
 
     final completer = Completer<void>();
-    _executors[taskId] = execute;
+    if (execute != null) {
+      _executors[taskId] = execute;
+    } else if (controlledExecute != null) {
+      _controlledExecutors[taskId] = controlledExecute;
+    } else {
+      throw StateError('Не задан исполнитель передачи.');
+    }
     _completion[taskId] = completer;
     _registering.remove(taskId);
     unawaited(_requestPump());
@@ -156,9 +163,8 @@ class TransferDispatcher {
           final running = await queue.runningCount();
           if (running >= maxConcurrentTransfers) break;
 
-          final eligible = _executors.keys
-              .where((id) => !_active.contains(id))
-              .toSet();
+          final eligible = <String>{..._executors.keys, ..._controlledExecutors.keys}
+              .where((id) => !_active.contains(id)).toSet();
           if (eligible.isEmpty) break;
 
           // Resolve exhausted tasks explicitly so their returned futures do
@@ -168,6 +174,7 @@ class TransferDispatcher {
           );
           for (final task in exhausted) {
             _executors.remove(task.id);
+            _controlledExecutors.remove(task.id);
             final completer = _completion.remove(task.id);
             if (completer != null && !completer.isCompleted) {
               completer.completeError(
@@ -176,7 +183,7 @@ class TransferDispatcher {
             }
           }
           final runnableIds = eligible
-              .where((id) => _executors.containsKey(id))
+              .where((id) => _executors.containsKey(id) || _controlledExecutors.containsKey(id))
               .toSet();
           if (runnableIds.isEmpty) break;
 
@@ -188,7 +195,8 @@ class TransferDispatcher {
           if (runningTask == null) break;
 
           final executor = _executors[runningTask.id];
-          if (executor == null) {
+          final controlledExecutor = _controlledExecutors[runningTask.id];
+          if (executor == null && controlledExecutor == null) {
             // Defensive recovery: this should be impossible because eligible
             // IDs are derived from the executor registry.
             await queue.pause(runningTask.id);
@@ -196,7 +204,9 @@ class TransferDispatcher {
           }
 
           _active.add(runningTask.id);
-          unawaited(_execute(runningTask, executor));
+          final control = controlledExecutor == null ? null : TransferControl();
+          if (control != null) _controls[runningTask.id] = control;
+          unawaited(_execute(runningTask, executor, controlledExecutor, control));
         }
       } while (_pumpAgain);
     } catch (error, stackTrace) {
@@ -208,6 +218,7 @@ class TransferDispatcher {
           .toList();
       for (final id in pendingIds) {
         _executors.remove(id);
+        _controlledExecutors.remove(id);
         final completer = _completion.remove(id);
         if (completer != null && !completer.isCompleted) {
           completer.completeError(error, stackTrace);
