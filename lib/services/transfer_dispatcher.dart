@@ -119,10 +119,29 @@ class TransferDispatcher {
               .toSet();
           if (eligible.isEmpty) break;
 
+          // Resolve exhausted tasks explicitly so their returned futures do
+          // not remain pending forever while the queue skips them.
+          final exhausted = await queue.failExhaustedQueuedTasks(
+            eligibleIds: eligible,
+          );
+          for (final task in exhausted) {
+            _executors.remove(task.id);
+            final completer = _completion.remove(task.id);
+            if (completer != null && !completer.isCompleted) {
+              completer.completeError(
+                StateError('Исчерпано число попыток передачи.'),
+              );
+            }
+          }
+          final runnableIds = eligible
+              .where((id) => _executors.containsKey(id))
+              .toSet();
+          if (runnableIds.isEmpty) break;
+
           // Select and mark in one queue transaction. A higher-priority task
           // without a registered executor must not block eligible work.
           final runningTask = await queue.markNextRunning(
-            eligibleIds: eligible,
+            eligibleIds: runnableIds,
           );
           if (runningTask == null) break;
 
