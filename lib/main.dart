@@ -15,6 +15,7 @@ import 'models/transfer_task.dart';
 import 'pages/transfer_queue_page.dart';
 import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
+import 'services/transfer_dispatcher.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -24,6 +25,8 @@ const _muted = Color(0xFF9CB3C8);
 // One app-scoped queue manager: all screens and startup recovery share
 // the same serialized state lane and persistence store.
 final TransferQueueManager _transferQueue = TransferQueueManager();
+final TransferDispatcher _transferDispatcher =
+    TransferDispatcher(queue: _transferQueue);
 
 String _credentialKey(StorageProfile p) => 'hc_password_${p.protocol.name}_${p.host}_${p.port}_${p.share}_${p.username}';
 
@@ -568,26 +571,29 @@ class _FileManagerPageState extends State<FileManagerPage> {
         kind: TransferKind.upload, status: TransferStatus.queued,
         totalBytes: selectedSize, createdAt: DateTime.now(), updatedAt: DateTime.now(),
       ));
-      await queue.markRunning(taskId);
-      await _service.uploadNewFile(
-        connection,
-        localFile: localFile,
-        remoteFileName: selected.name,
-        remoteDirectory: targetFolder.path,
-        onProgress: (sent, total) {
-          progressWrites = progressWrites.then(
-            (_) => queue.updateProgress(taskId, sent),
-          );
-          if (!mounted) return;
-          setState(() {
-            uploadSent = sent;
-            uploadTotal = total;
-          });
+      await _transferDispatcher.attach(
+        taskId,
+        execute: (task, reportProgress) async {
+          await _service.uploadNewFile(
+            connection,
+            localFile: localFile!,
+            remoteFileName: selected.name,
+            remoteDirectory: targetFolder.path,
+            onProgress: (sent, total) {
+              progressWrites = progressWrites.then(
+                (_) => reportProgress(sent),
+              );
+              if (!mounted) return;
+              setState(() {
+                uploadSent = sent;
+                uploadTotal = total;
+              });
+            },
+          ).timeout(const Duration(minutes: 31));
+          // Flush all measured offsets before the dispatcher completes the task.
+          await progressWrites;
         },
-      ).timeout(const Duration(minutes: 31));
-      // Persist the final reported offset before marking the upload complete.
-      await progressWrites;
-      await queue.complete(taskId);
+      );
 
       if (!mounted) return;
       _showUploadMessage(_tr(context,
@@ -678,38 +684,40 @@ class _FileManagerPageState extends State<FileManagerPage> {
       } else if (existingTask.status == TransferStatus.paused || existingTask.status == TransferStatus.failed) {
         await queue.retry(taskId);
       }
-      await queue.markRunning(activeTaskId);
-      await _service.downloadFile(
-        CloudConnection(
-          protocol: CloudProtocol.values.byName(p.protocol.name),
-          host: p.host,
-          port: int.tryParse(p.port) ?? p.protocol.defaultPort,
-          username: p.username,
-          password: password,
-          path: p.share,
-          expectedHostFingerprint: p.hostFingerprint,
-        ),
-        remotePath: entry.path,
-        destinationPath: temporary.path,
-        expectedSizeBytes: entry.sizeBytes,
-        resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
-        onProgress: (received, total) {
-          if (!mounted) return;
-          setState(() {
-            downloadReceived = received;
-            downloadTotal = total;
-          });
-          if (entry.sizeBytes != null) {
-            progressWrites = progressWrites.then(
-              (_) => queue.updateProgress(taskId, received),
-            );
-          }
+      await _transferDispatcher.attach(
+        taskId,
+        execute: (task, reportProgress) async {
+          await _service.downloadFile(
+            CloudConnection(
+              protocol: CloudProtocol.values.byName(p.protocol.name),
+              host: p.host,
+              port: int.tryParse(p.port) ?? p.protocol.defaultPort,
+              username: p.username,
+              password: password,
+              path: p.share,
+              expectedHostFingerprint: p.hostFingerprint,
+            ),
+            remotePath: entry.path,
+            destinationPath: temporary!.path,
+            expectedSizeBytes: entry.sizeBytes,
+            resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
+            onProgress: (received, total) {
+              if (!mounted) return;
+              setState(() {
+                downloadReceived = received;
+                downloadTotal = total;
+              });
+              if (entry.sizeBytes != null) {
+                progressWrites = progressWrites.then(
+                  (_) => reportProgress(received),
+                );
+              }
+            },
+          );
+          // Flush measured offsets before the dispatcher completes the task.
+          await progressWrites;
         },
       );
-      // Wait until every reported offset has been durably saved before
-      // changing the task to completed.
-      await progressWrites;
-      await queue.complete(activeTaskId);
       if (!mounted) return;
       final savedUri = await FilePicker.saveFileFromStream(
         fileName: entry.name,
