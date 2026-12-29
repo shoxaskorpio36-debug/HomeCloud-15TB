@@ -56,6 +56,27 @@ void main() {
     expect(result!.isStale, isTrue);
   });
 
+  test('listing freshness uses one clock sample per read', () async {
+    await cache.putListing('profile|single-clock-sample', [
+      const RemoteFileEntry(name: 'clock.txt', path: 'clock.txt', isDirectory: false),
+    ]);
+    var reads = 0;
+    final tickingCache = DisposableCache(
+      cacheDirectory: root,
+      listingTtl: const Duration(minutes: 5),
+      clock: () {
+        reads++;
+        return DateTime.utc(2026, 1, 1).add(
+          Duration(minutes: reads == 1 ? 4 : 6),
+        );
+      },
+    );
+    final result = await tickingCache.getListing('profile|single-clock-sample');
+    expect(result, isNotNull);
+    expect(result!.isStale, isFalse);
+    expect(reads, 1);
+  });
+
   test('future-dated listing is treated as stale after clock rollback', () async {
     await cache.putListing('profile|future', [
       const RemoteFileEntry(name: 'future.txt', path: 'future.txt', isDirectory: false),
