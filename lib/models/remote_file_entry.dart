@@ -1,3 +1,6 @@
+/// Broad media/document classification used for lightweight file-list icons.
+enum RemoteFileKind { image, video, audio, document, archive, other }
+
 /// Read-only description of an item stored on a remote network share.
 ///
 /// This model deliberately exposes metadata only. It has no mutation methods.
@@ -17,6 +20,18 @@ class RemoteFileEntry {
   });
 
   bool get isFile => !isDirectory;
+
+  RemoteFileKind get kind {
+    if (isDirectory) return RemoteFileKind.other;
+    final dot = name.lastIndexOf('.');
+    final extension = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    if (const {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'heif', 'avif', 'tif', 'tiff'}.contains(extension)) return RemoteFileKind.image;
+    if (const {'mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v', '3gp', 'mpeg', 'mpg'}.contains(extension)) return RemoteFileKind.video;
+    if (const {'mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'opus', 'wma'}.contains(extension)) return RemoteFileKind.audio;
+    if (const {'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'xls', 'xlsx', 'csv', 'ppt', 'pptx'}.contains(extension)) return RemoteFileKind.document;
+    if (const {'zip', '7z', 'rar', 'tar', 'gz', 'bz2', 'xz'} .contains(extension)) return RemoteFileKind.archive;
+    return RemoteFileKind.other;
+  }
 
   /// Stable file-manager ordering: folders first, then names ignoring case.
   /// The original spelling is the final tie-breaker for deterministic lists.
