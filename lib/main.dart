@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
 import 'models/upload_category.dart';
+import 'services/transfer_queue_manager.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -37,6 +38,16 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
   void initState() {
     super.initState();
     _loadLocale();
+    _recoverInterruptedTransfers();
+  }
+
+  Future<void> _recoverInterruptedTransfers() async {
+    try {
+      await TransferQueueManager().recoverInterruptedTasks();
+    } catch (error, stackTrace) {
+      debugPrint('Home Cloud transfer queue recovery failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   Future<void> _loadLocale() async {
