@@ -81,6 +81,31 @@ void main() {
         remoteContentVerified: true,
       );
       expect(await store.count(), 2);
+
+      for (final unsafePath in [
+        '../outside.jpg',
+        'Photos/../outside.jpg',
+        r'Photos\\outside.jpg',
+        'Photos/file.jpg/',
+        'Photos/file\u0001name.jpg',
+      ]) {
+        final unsafeEntry = BackupManifestEntry(
+          profileId: 'nas-profile-a',
+          sourceId: 'device:unsafe-${unsafePath.hashCode}',
+          sha256: 'c' * 64,
+          sizeBytes: 10,
+          remotePath: unsafePath,
+          verifiedAt: DateTime.utc(2026, 12, 29),
+        );
+        await expectLater(
+          store.recordVerified(
+            unsafeEntry,
+            remoteContentVerified: true,
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(await store.count(), 2);
       await store.close();
 
       final reopened = await BackupManifestStore.open(
