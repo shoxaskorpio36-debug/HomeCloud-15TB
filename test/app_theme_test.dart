@@ -50,7 +50,19 @@ void main() {
     final first = AppThemeCatalog.theme(AppThemeStyle.darkTech).extension<AppThemePalette>()!;
     final second = AppThemeCatalog.theme(AppThemeStyle.midnight).extension<AppThemePalette>()!;
     expect(first.copyWith(primary: Colors.amber).primary, Colors.amber);
-    expect(first.lerp(second, 0), first);
-    expect(first.lerp(second, 1).primary, second.primary);
+    final atStart = first.lerp(second, 0);
+    final atEnd = first.lerp(second, 1);
+    expect(atStart.background, first.background);
+    expect(atStart.surface, first.surface);
+    expect(atStart.primary, first.primary);
+    expect(atStart.secondary, first.secondary);
+    expect(atStart.outline, first.outline);
+    expect(atStart.muted, first.muted);
+    expect(atEnd.background, second.background);
+    expect(atEnd.surface, second.surface);
+    expect(atEnd.primary, second.primary);
+    expect(atEnd.secondary, second.secondary);
+    expect(atEnd.outline, second.outline);
+    expect(atEnd.muted, second.muted);
   });
 }
