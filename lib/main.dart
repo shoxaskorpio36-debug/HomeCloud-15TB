@@ -636,6 +636,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   bool uploading = false;
   int uploadSent = 0;
   int? uploadTotal;
+  int _loadRequestId = 0;
 
   String _profileKey(StorageProfile p) =>
       '${p.protocol.name}|${p.host}|${p.port}|${p.share}|${p.username}';
@@ -656,6 +657,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   }
 
   Future<void> _loadDirectory({String? directory}) async {
+    final requestId = ++_loadRequestId;
     final p = widget.profile;
     if (p == null) {
       if (mounted) setState(() {
@@ -684,13 +686,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
         ),
         directory: target,
       ).timeout(const Duration(seconds: 30));
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
       setState(() { currentDirectory = target; entries = result; error = null; });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
       setState(() { entries = []; error = e.toString().replaceFirst('Bad state: ', ''); });
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && requestId == _loadRequestId) setState(() => loading = false);
     }
   }
 
