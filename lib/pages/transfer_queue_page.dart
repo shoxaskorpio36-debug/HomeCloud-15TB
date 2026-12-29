@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/transfer_task.dart';
@@ -21,17 +23,29 @@ class TransferQueuePage extends StatefulWidget {
 class _TransferQueuePageState extends State<TransferQueuePage> {
   final TransferQueueManager _queue = TransferQueueManager();
   late Future<List<TransferTask>> _tasks;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     _tasks = _queue.list();
+    // Keep progress/status current while this page is visible.
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (mounted) unawaited(_refresh().catchError((_) {}));
+    });
   }
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     final pending = _queue.list();
     setState(() => _tasks = pending);
     await pending;
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   String _status(BuildContext context, TransferStatus status) => switch (status) {
@@ -90,7 +104,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_tr(context, 'Очередь передач', 'Transfer queue'),
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                Text(_tr(context, 'СОСТОЯНИЕ ПЕРЕДАЧ И ПРОГРЕСС', 'TRANSFER STATUS AND PROGRESS'),
+                Text(_tr(context, 'СОСТОЯНИЕ ПЕРЕДАЧ • АВТООБНОВЛЕНИЕ 2 СЕК', 'TRANSFER STATUS • AUTO-REFRESH 2 SEC'),
                     style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
               ])),
               IconButton(
