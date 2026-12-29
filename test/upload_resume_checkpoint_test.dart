@@ -11,12 +11,13 @@ void main() {
     String? stagingName,
     String? profileId,
     String? hostFingerprint,
+    String remoteDirectory = '/Incoming',
   }) => UploadResumeCheckpoint(
     transferId: 'transfer_123',
     profileId: profileId ?? 'profile-A',
     hostFingerprint: hostFingerprint ?? 'host-pin-A',
     shareName: 'Media',
-    remoteDirectory: '/Incoming',
+    remoteDirectory: remoteDirectory,
     finalFileName: 'archive.bin',
     stagingFileName:
         stagingName ?? UploadResumeCheckpoint.stagingNameFor('transfer_123'),
@@ -151,6 +152,34 @@ void main() {
         updatedAt: checkpoint.updatedAt,
       );
       expect(invalid.hasValidStructure, isFalse);
+    });
+
+    test('rejects ambiguous remote directory separators and trailing slash', () {
+      for (final path in <String>[
+        'Incoming//Archive',
+        '/Incoming//Archive',
+        'Incoming/',
+        '/Incoming/Archive/',
+        '//Incoming',
+        'Incoming/./Archive',
+        'Incoming/../Archive',
+      ]) {
+        expect(
+          makeCheckpoint(remoteDirectory: path).hasValidStructure,
+          isFalse,
+          reason: 'must reject $path',
+        );
+      }
+    });
+
+    test('allows root and canonical relative or absolute remote directories', () {
+      for (final path in <String>['', '/', 'Incoming', '/Incoming/Archive']) {
+        expect(
+          makeCheckpoint(remoteDirectory: path).hasValidStructure,
+          isTrue,
+          reason: 'must allow $path',
+        );
+      }
     });
 
     test('rejects path separators and control characters in SMB share names', () {
