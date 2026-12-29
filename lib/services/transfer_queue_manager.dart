@@ -24,7 +24,23 @@ class TransferQueueManager {
     return completer.future;
   }
 
-  Future<List<TransferTask>> list() => _serialized(_store.load);
+  /// On app restart, an in-flight operation cannot be assumed to still have a
+  /// live socket. Recover it as paused while keeping its last persisted byte
+  /// count; the executor must validate its partial data before resuming.
+  Future<List<TransferTask>> list() => _serialized(() async {
+    final tasks = await _store.load();
+    var changed = false;
+    final recovered = tasks.map((task) {
+      if (task.status != TransferStatus.running) return task;
+      changed = true;
+      return task.copyWith(
+        status: TransferStatus.paused,
+        error: 'Передача прервалась при закрытии приложения. Можно безопасно продолжить после проверки частичного файла.',
+      );
+    }).toList();
+    if (changed) await _store.save(recovered);
+    return recovered;
+  });
 
   Future<void> enqueue(TransferTask task) => _serialized(() async {
     if (task.id.trim().isEmpty) throw ArgumentError('У задачи должен быть ID.');
