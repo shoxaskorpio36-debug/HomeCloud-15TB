@@ -106,6 +106,40 @@ void main() {
     );
   });
 
+  test('rejects nested category folders in device and Shared sections', () {
+    expect(
+      () => BackupFolderBinding(
+        profileId: 'home-nas',
+        deviceId: 'DEV-0123456789ABCDEF0123456789ABCDEF',
+        deviceRootPath: 'Devices/Phone',
+        photosPath: 'Devices/Phone/Media',
+        videosPath: 'Devices/Phone/Media/Videos',
+        documentsPath: 'Devices/Phone/Documents',
+        sharedRootPath: 'Shared',
+        sharedPhotosPath: 'Shared/Photos',
+        sharedVideosPath: 'Shared/Videos',
+        sharedDocumentsPath: 'Shared/Documents',
+      ),
+      throwsArgumentError,
+    );
+
+    expect(
+      () => BackupFolderBinding(
+        profileId: 'home-nas',
+        deviceId: 'DEV-0123456789ABCDEF0123456789ABCDEF',
+        deviceRootPath: 'Devices/Phone',
+        photosPath: 'Devices/Phone/Photos',
+        videosPath: 'Devices/Phone/Videos',
+        documentsPath: 'Devices/Phone/Documents',
+        sharedRootPath: 'Shared',
+        sharedPhotosPath: 'Shared/Media',
+        sharedVideosPath: 'Shared/Media/Videos',
+        sharedDocumentsPath: 'Shared/Documents',
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('rejects overlap between device and Shared areas', () {
     expect(
       () => binding(root: 'Shared/Devices/Phone'),
