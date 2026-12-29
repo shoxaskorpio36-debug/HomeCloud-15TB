@@ -418,6 +418,69 @@ void main() {
     expect(completed.transferredBytes, 100);
   });
 
+  test('pausing a controlled task starts the next waiting task in the freed slot', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final firstStarted = Completer<void>();
+    final firstCheckpoint = Completer<void>();
+    final blockers = List.generate(4, (_) => Completer<void>());
+    final blockerStarted = <String>{};
+    final blockerFutures = <Future<void>>[];
+
+    final first = dispatcher.submitControlled(
+      _task('pause-and-free-slot'),
+      execute: (task, report, control) async {
+        firstStarted.complete();
+        await firstCheckpoint.future;
+        await report(25);
+        control.throwIfPauseRequested();
+      },
+    );
+
+    for (var i = 0; i < blockers.length; i++) {
+      blockerFutures.add(dispatcher.submit(
+        _task('slot-blocker-$i'),
+        execute: (task, report) async {
+          blockerStarted.add(task.id);
+          await blockers[i].future;
+        },
+      ));
+    }
+
+    await firstStarted.future.timeout(const Duration(seconds: 3));
+    await _waitFor(() => blockerStarted.length == 4);
+    expect(dispatcher.activeExecutors, 5);
+
+    final waitingStarted = Completer<void>();
+    final waitingGate = Completer<void>();
+    final waiting = dispatcher.submitControlled(
+      _task('waiting-after-pause'),
+      execute: (task, report, control) async {
+        waitingStarted.complete();
+        await waitingGate.future;
+      },
+    );
+
+    final pauseFuture = dispatcher.pause('pause-and-free-slot');
+    firstCheckpoint.complete();
+    await pauseFuture;
+    await waitingStarted.future.timeout(const Duration(seconds: 3));
+
+    final tasks = await queue.list();
+    expect(tasks.singleWhere((task) => task.id == 'pause-and-free-slot').status,
+        TransferStatus.paused);
+    expect(tasks.singleWhere((task) => task.id == 'waiting-after-pause').status,
+        TransferStatus.running);
+    expect(dispatcher.activeExecutors, 5);
+
+    waitingGate.complete();
+    for (final gate in blockers) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    await Future.wait([first, waiting, ...blockerFutures]);
+    expect(await queue.runningCount(), 0);
+  });
+
   test('non-cooperative executor is not falsely marked paused on timeout', () async {
     final queue = TransferQueueManager(store: _MemoryStore());
     final dispatcher = TransferDispatcher(queue: queue);
