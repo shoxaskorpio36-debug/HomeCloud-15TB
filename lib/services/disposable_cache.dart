@@ -87,7 +87,12 @@ class DisposableCache {
       await file.delete();
       return null;
     } on TypeError {
-      await file.delete();
+      await _deleteBestEffort(file);
+      return null;
+    } on FileSystemException {
+      // A disposable cache must never make the file manager fail because an
+      // entry disappeared, became unreadable, or was replaced by a directory.
+      await _deleteBestEffort(file);
       return null;
     }
   }
@@ -105,14 +110,29 @@ class DisposableCache {
   Future<List<int>?> getThumbnail(String key) async {
     final file = File(p.join(_thumbnails.path, _key(key)));
     if (!await file.exists()) return null;
-    final length = await file.length();
-    if (length == 0 || length > maxThumbnailBytes) {
-      await file.delete();
+    try {
+      final length = await file.length();
+      if (length == 0 || length > maxThumbnailBytes) {
+        await _deleteBestEffort(file);
+        return null;
+      }
+      final bytes = await file.readAsBytes();
+      await file.setLastModified(_clock());
+      return bytes;
+    } on FileSystemException {
+      // Thumbnail data is disposable; an I/O race or malformed filesystem
+      // entry is a cache miss, not an application-level failure.
+      await _deleteBestEffort(file);
       return null;
     }
-    final bytes = await file.readAsBytes();
-    await file.setLastModified(_clock());
-    return bytes;
+  }
+
+  Future<void> _deleteBestEffort(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on FileSystemException {
+      // Best effort only: cache cleanup must not mask the original result.
+    }
   }
 
   Future<int> thumbnailBytesUsed() async {
