@@ -40,6 +40,7 @@ void main() {
     expect(palettes, everyElement(isNotNull));
     expect(palettes.map((p) => p!.background).toSet().length, 3);
     expect(palettes.map((p) => p!.primary).toSet().length, 3);
+    expect(palettes.map((p) => p!.muted).toSet().length, 3);
     for (final palette in palettes.cast<AppThemePalette>()) {
       expect(palette.surface, isNot(palette.background));
       expect(palette.outline, isNot(palette.surface));
