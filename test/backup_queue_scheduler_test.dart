@@ -74,6 +74,7 @@ void main() {
     final second = await scheduler.enqueueCandidates(
       candidates: [item],
       profileId: 'nas-profile',
+      folderBinding: _binding('nas-profile'),
     );
 
     expect(first.enqueued, 1);
@@ -86,7 +87,7 @@ void main() {
     expect(task.priority, TransferPriority.automatic);
     expect(task.status, TransferStatus.queued);
     expect(task.sourcePath, '/phone/DCIM/photo.jpg');
-    expect(task.remotePath, '/Photos/photo.jpg');
+    expect(task.remotePath, 'Devices/Phone_A/Photos/photo.jpg');
     expect(task.totalBytes, 1234);
   });
 
@@ -148,7 +149,7 @@ void main() {
     );
 
     await expectLater(
-      scheduler.enqueueCandidates(candidates: [item], profileId: 'nas'),
+      scheduler.enqueueCandidates(candidates: [item], profileId: 'nas', folderBinding: _binding('nas')),
       throwsArgumentError,
     );
     expect(await queue.list(), isEmpty);
