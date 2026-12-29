@@ -180,6 +180,92 @@ class CloudStorageService {
     }
   }
 
+
+  /// The SMB library guarantees exclusive creation for uploads up to 1 MiB.
+  /// Its documentation warns that concurrent large uploads can race during
+  /// final rename on some servers, so larger files are deliberately blocked.
+  static const int safeExclusiveUploadLimitBytes = 1024 * 1024;
+
+  static bool canSafelyUploadSize(int sizeBytes) =>
+      sizeBytes >= 0 && sizeBytes <= safeExclusiveUploadLimitBytes;
+
+  /// Adds a new file to an existing SMB directory without replacing anything.
+  /// Other protocols stay disabled until their clients expose a verified
+  /// server-side exclusive-create operation.
+  Future<void> uploadNewFile(
+    CloudConnection c, {
+    required File localFile,
+    required String remoteDirectory,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    if (c.protocol != CloudProtocol.smb) {
+      throw UnsupportedError(
+        'Безопасная загрузка без перезаписи пока подтверждена только для SMB. '
+        'Для остальных протоколов функция временно заблокирована.',
+      );
+    }
+    if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.path.trim().isEmpty) {
+      throw ArgumentError('Для SMB укажите имя общей папки (share)');
+    }
+    if (!await localFile.exists()) {
+      throw FileSystemException('Выбранный файл не найден', localFile.path);
+    }
+    final size = await localFile.length();
+    if (!canSafelyUploadSize(size)) {
+      throw UnsupportedError(
+        'Для строгой защиты от перезаписи сейчас разрешены файлы размером '
+        'не более 1 МиБ. Большие файлы будут включены после дополнительной '
+        'проверки безопасной атомарной записи на сервере.',
+      );
+    }
+    final fileName = localFile.uri.pathSegments.isEmpty
+        ? ''
+        : Uri.decodeComponent(localFile.uri.pathSegments.last);
+    final directory = RemotePath.normalizeDirectory(remoteDirectory);
+    final remotePath = RemotePath.child(directory, fileName);
+
+    final pool = await Smb2Pool.connect(
+      host: c.host.trim(),
+      share: c.path.trim(),
+      user: c.username,
+      password: c.password,
+    ).timeout(const Duration(seconds: 20));
+    try {
+      final currentEntries = await pool.listDirectory(directory)
+          .timeout(const Duration(seconds: 20));
+      final collision = currentEntries.any((entry) =>
+          entry.name.toLowerCase() == fileName.toLowerCase());
+      if (collision) {
+        throw FileSystemException(
+          'На диске уже есть файл с таким именем. Переименуйте файл на телефоне и повторите загрузку.',
+          remotePath,
+        );
+      }
+
+      await pool.uploadFile(
+        localFile.path,
+        remotePath,
+        overwrite: false,
+        onProgress: (sent, total) => onProgress?.call(sent, total),
+      ).timeout(const Duration(minutes: 30));
+
+      final uploadedEntries = await pool.listDirectory(directory)
+          .timeout(const Duration(seconds: 20));
+      final uploaded = uploadedEntries.where((entry) =>
+          entry.name.toLowerCase() == fileName.toLowerCase()).toList();
+      if (uploaded.length != 1 || uploaded.single.size != size) {
+        throw StateError(
+          'Сервер не подтвердил размер загруженного файла. '
+          'Проверьте содержимое папки перед повторной попыткой.',
+        );
+      }
+      onProgress?.call(size, size);
+    } finally {
+      await pool.disconnect();
+    }
+  }
+
   /// Lists one directory using metadata only. This operation is read-only.
   Future<List<RemoteFileEntry>> listDirectory(
     CloudConnection c, {
