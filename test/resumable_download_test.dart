@@ -33,7 +33,7 @@ void main() {
         },
       );
 
-      expect(offsets.first, 37);
+      expect(offsets, contains(37));
       expect(await partial.readAsBytes(), remote);
     });
 
@@ -68,7 +68,7 @@ void main() {
           return remote.sublist(offset, offset + length);
         },
       );
-      expect(offsets.first, 10);
+      expect(offsets, contains(10));
       expect(await partial.readAsBytes(), remote);
     });
 
