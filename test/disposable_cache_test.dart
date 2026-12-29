@@ -82,6 +82,11 @@ void main() {
   });
 
   test('concurrent thumbnail writes leave one complete cache entry', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 8192,
+      clock: () => now,
+    );
     final first = List<int>.filled(4096, 17);
     final second = List<int>.filled(4096, 29);
     await Future.wait([
@@ -98,6 +103,11 @@ void main() {
   });
 
   test('thumbnail cache rejects an entry that exceeds the current limit', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 16,
+      clock: () => now,
+    );
     await cache.putThumbnail('within-limit', List<int>.filled(8, 1));
     cache = DisposableCache(
       cacheDirectory: root,
