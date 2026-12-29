@@ -79,14 +79,20 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
     TransferKind.backupDocument => _tr(context, 'Резервная копия документов', 'Document backup'),
   };
 
-  Color _statusColor(TransferStatus status) => switch (status) {
-    TransferStatus.completed => const Color(0xFF00E6B8),
-    TransferStatus.failed => Colors.redAccent,
-    TransferStatus.paused => Colors.orangeAccent,
-    TransferStatus.running => _cyan,
-    TransferStatus.queued || TransferStatus.retrying => _purple,
-    TransferStatus.skipped => _muted,
-  };
+  Color _statusColor(BuildContext context, TransferStatus status) {
+    final palette = Theme.of(context).extension<AppThemePalette>();
+    return switch (status) {
+      // Completion/error/pause colors communicate state, not visual theme.
+      TransferStatus.completed => const Color(0xFF00E6B8),
+      TransferStatus.failed => Colors.redAccent,
+      TransferStatus.paused => Colors.orangeAccent,
+      // In-progress and pending states follow the selected app theme.
+      TransferStatus.running => palette?.primary ?? _cyan,
+      TransferStatus.queued || TransferStatus.retrying =>
+        palette?.secondary ?? _purple,
+      TransferStatus.skipped => palette?.muted ?? _muted,
+    };
+  }
 
   String _size(int bytes) {
     if (bytes <= 0) return '—';
@@ -163,7 +169,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
               ])),
               const SizedBox(height: 12),
               ...tasks.reversed.map((task) {
-                final color = _statusColor(task.status);
+                final color = _statusColor(context, task.status);
                 final progress = task.totalBytes > 0 ? task.progress : 0.0;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
