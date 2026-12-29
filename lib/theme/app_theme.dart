@@ -98,7 +98,11 @@ class AppThemeCatalog {
         const Color(0xFF3B4855),
       ),
     };
-    final palette = AppThemePalette(\n      background: background, surface: surface, primary: primary,\n      secondary: secondary, outline: outline, muted: const Color(0xFF9CB3C8),\n    );\n    final scheme = ColorScheme.fromSeed(
+    final palette = AppThemePalette(
+      background: background, surface: surface, primary: primary,
+      secondary: secondary, outline: outline, muted: const Color(0xFF9CB3C8),
+    );
+    final scheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: Brightness.dark,
       primary: primary,
