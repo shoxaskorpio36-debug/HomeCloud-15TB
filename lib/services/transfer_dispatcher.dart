@@ -2,12 +2,19 @@ import 'dart:async';
 
 import '../models/transfer_task.dart';
 import 'transfer_queue_manager.dart';
+import 'transfer_control.dart';
 
 /// Performs the real I/O for one task. Progress values are absolute byte
 /// offsets, not deltas.
 typedef TransferExecutor = Future<void> Function(
   TransferTask task,
   Future<void> Function(int transferredBytes) reportProgress,
+);
+
+typedef ControlledTransferExecutor = Future<void> Function(
+  TransferTask task,
+  Future<void> Function(int transferredBytes) reportProgress,
+  TransferControl control,
 );
 
 /// Central in-process scheduler shared by uploads, downloads and backups.
@@ -21,6 +28,8 @@ class TransferDispatcher {
   final TransferQueueManager queue;
 
   final Map<String, TransferExecutor> _executors = {};
+  final Map<String, ControlledTransferExecutor> _controlledExecutors = {};
+  final Map<String, TransferControl> _controls = {};
   final Map<String, Completer<void>> _completion = {};
   final Set<String> _active = {};
   // Reserve IDs before the first await so concurrent submit/attach calls
@@ -34,6 +43,7 @@ class TransferDispatcher {
 
   void _claim(String taskId) {
     if (_executors.containsKey(taskId) ||
+        _controlledExecutors.containsKey(taskId) ||
         _completion.containsKey(taskId) ||
         !_registering.add(taskId)) {
       throw StateError('Для этой задачи уже зарегистрирован исполнитель.');
