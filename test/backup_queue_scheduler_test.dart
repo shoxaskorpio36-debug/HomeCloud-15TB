@@ -74,6 +74,43 @@ void main() {
     expect(task.totalBytes, 1234);
   });
 
+
+  test('same file can be queued independently for different storage profiles', () async {
+    final queue = TransferQueueManager(store: _MemoryQueueStore());
+    final planner = BackupPlanner(manifest: _EmptyManifest());
+    final item = await planner.evaluate(
+      fingerprint: BackupFileFingerprint(
+        sourceId: 'photo:shared',
+        localPath: '/phone/DCIM/shared.jpg',
+        sha256: 'c' * 64,
+        sizeBytes: 512,
+        lastModified: DateTime.utc(2026, 12, 29),
+      ),
+      remotePath: '/Photos/shared.jpg',
+    );
+    final scheduler = BackupQueueScheduler(
+      queue: queue,
+      resolveKind: (_) => TransferKind.backupPhoto,
+    );
+
+    final first = await scheduler.enqueueCandidates(
+      candidates: [item],
+      profileId: 'nas-one',
+    );
+    final second = await scheduler.enqueueCandidates(
+      candidates: [item],
+      profileId: 'nas-two',
+    );
+
+    expect(first.enqueued, 1);
+    expect(second.enqueued, 1);
+    final tasks = await queue.list();
+    expect(tasks, hasLength(2));
+    expect(tasks.map((task) => task.profileId).toSet(),
+        {'nas-one', 'nas-two'});
+    expect(tasks.map((task) => task.id).toSet(), hasLength(2));
+  });
+
   test('rejects non-backup task kinds', () async {
     final queue = TransferQueueManager(store: _MemoryQueueStore());
     final planner = BackupPlanner(manifest: _EmptyManifest());
