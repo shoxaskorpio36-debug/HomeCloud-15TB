@@ -52,8 +52,8 @@ class BackupFolderBinding {
       _normalizeRemotePath(sharedDocumentsPath, 'sharedDocumentsPath'),
     ];
 
-    if (deviceFolders.toSet().length != deviceFolders.length ||
-        sharedFolders.toSet().length != sharedFolders.length) {
+    if (_normalizedSet(deviceFolders).length != deviceFolders.length ||
+        _normalizedSet(sharedFolders).length != sharedFolders.length) {
       throw ArgumentError('Папки категорий должны быть разными.');
     }
     if (_hasOverlappingFolders(deviceFolders) ||
@@ -101,11 +101,23 @@ class BackupFolderBinding {
     return false;
   }
 
-  static bool _isStrictChild(String candidate, String parent) =>
-      candidate.startsWith('$parent/') && candidate.length > parent.length + 1;
+  static Set<String> _normalizedSet(List<String> paths) =>
+      paths.map((path) => path.toLowerCase()).toSet();
 
-  static bool _isSameOrChild(String candidate, String parent) =>
-      candidate == parent || candidate.startsWith('$parent/');
+  // Remote SMB shares are commonly case-insensitive. Use conservative
+  // case-insensitive containment checks for every protocol so two configured
+  // categories cannot alias the same remote directory on such a server.
+  static bool _isStrictChild(String candidate, String parent) {
+    final child = candidate.toLowerCase();
+    final root = parent.toLowerCase();
+    return child.startsWith('$root/') && child.length > root.length + 1;
+  }
+
+  static bool _isSameOrChild(String candidate, String parent) {
+    final child = candidate.toLowerCase();
+    final root = parent.toLowerCase();
+    return child == root || child.startsWith('$root/');
+  }
 
   /// Resolves a safe destination inside this device's selected category folder.
   String pathForCategory(BackupCategory category, String fileName) {
