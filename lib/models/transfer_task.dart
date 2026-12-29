@@ -1,4 +1,6 @@
 enum TransferKind { upload, download, backupPhoto, backupVideo, backupDocument }
+/// Manual transfers always outrank background automatic backups.
+enum TransferPriority { manual, automatic }
 enum TransferStatus { queued, running, paused, retrying, completed, failed, skipped }
 
 class TransferTask {
@@ -8,6 +10,7 @@ class TransferTask {
   final String remotePath;
   final String fileName;
   final TransferKind kind;
+  final TransferPriority priority;
   final TransferStatus status;
   final int totalBytes;
   final int transferredBytes;
@@ -25,6 +28,7 @@ class TransferTask {
     required this.remotePath,
     required this.fileName,
     required this.kind,
+    this.priority = TransferPriority.manual,
     required this.status,
     required this.totalBytes,
     this.transferredBytes = 0,
@@ -59,6 +63,7 @@ class TransferTask {
     remotePath: remotePath,
     fileName: fileName,
     kind: kind,
+    priority: priority,
     status: status ?? this.status,
     totalBytes: totalBytes,
     transferredBytes: transferredBytes ?? this.transferredBytes,
@@ -73,7 +78,7 @@ class TransferTask {
   Map<String, Object?> toJson() => {
     'id': id, 'profileId': profileId, 'sourcePath': sourcePath,
     'remotePath': remotePath, 'fileName': fileName, 'kind': kind.name,
-    'status': status.name, 'totalBytes': totalBytes,
+    'priority': priority.name, 'status': status.name, 'totalBytes': totalBytes,
     'transferredBytes': transferredBytes, 'attempts': attempts,
     'maxAttempts': maxAttempts, 'error': error,
     'createdAt': createdAt.toIso8601String(),
@@ -88,6 +93,10 @@ class TransferTask {
     remotePath: json['remotePath'] as String,
     fileName: json['fileName'] as String,
     kind: TransferKind.values.byName(json['kind'] as String),
+    priority: TransferPriority.values.firstWhere(
+      (value) => value.name == json['priority'],
+      orElse: () => TransferPriority.manual,
+    ),
     status: TransferStatus.values.byName(json['status'] as String),
     totalBytes: (json['totalBytes'] as num).toInt(),
     transferredBytes: (json['transferredBytes'] as num?)?.toInt() ?? 0,
