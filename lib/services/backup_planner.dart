@@ -55,13 +55,16 @@ class BackupPlanner {
 
   static void _validateRemoteFilePath(String value) {
     final path = value.trim();
-    final segments = path.split('/').where((segment) => segment.isNotEmpty);
+    final isAbsolute = path.startsWith('/');
+    final relativePart = isAbsolute ? path.substring(1) : path;
+    final segments = relativePart.split('/');
     if (path.isEmpty ||
+        path != value ||
         path.contains(String.fromCharCode(92)) ||
         path.codeUnits.any((unit) => unit < 32 || unit == 127) ||
-        segments.isEmpty ||
-        segments.any((segment) => segment == '.' || segment == '..') ||
-        path.endsWith('/')) {
+        relativePart.isEmpty ||
+        segments.any((segment) =>
+            segment.isEmpty || segment == '.' || segment == '..')) {
       throw ArgumentError.value(
         value,
         'remotePath',
