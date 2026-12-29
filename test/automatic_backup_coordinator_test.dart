@@ -20,7 +20,7 @@ void main() {
       isVpnConnection: false,
       intervalHours: 12,
       now: DateTime(2026, 12, 29, 10),
-      startWorker: () async => starts++,
+      startWorker: () async { starts++; },
     );
 
     expect(decision.blockReason, AutomaticBackupBlockReason.notAtTrustedHome);
