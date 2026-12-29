@@ -17,6 +17,7 @@ import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
 import 'services/transfer_dispatcher.dart';
 import 'services/transfer_control.dart';
+import 'services/disposable_cache.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -637,6 +638,23 @@ class _FileManagerPageState extends State<FileManagerPage> {
   int uploadSent = 0;
   int? uploadTotal;
   int _loadRequestId = 0;
+  DisposableCache? _listingCache;
+  bool showingCachedListing = false;
+  DateTime? cachedListingAt;
+
+  Future<DisposableCache> _getListingCache() async {
+    if (_listingCache != null) return _listingCache!;
+    final temp = await getTemporaryDirectory();
+    final cache = DisposableCache(
+      cacheDirectory: Directory('${temp.path}/home_cloud_disposable_cache'),
+    );
+    await cache.initialize();
+    _listingCache = cache;
+    return cache;
+  }
+
+  String _listingCacheKey(StorageProfile profile, String directory) =>
+      '${_profileKey(profile)}|$directory';
 
   String _profileKey(StorageProfile p) =>
       '${p.protocol.name}|${p.host}|${p.port}|${p.share}|${p.username}';
@@ -669,6 +687,22 @@ class _FileManagerPageState extends State<FileManagerPage> {
     }
     final target = RemotePath.normalizeDirectory(directory ?? currentDirectory);
     setState(() { loading = true; error = null; });
+    // Show a cached snapshot immediately, but label it as potentially stale.
+    try {
+      final cache = await _getListingCache();
+      final cached = await cache.getListing(_listingCacheKey(p, target));
+      if (!mounted || requestId != _loadRequestId) return;
+      if (cached != null) {
+        setState(() {
+          currentDirectory = target;
+          entries = RemoteFileEntry.sortForDisplay(cached.entries);
+          showingCachedListing = true;
+          cachedListingAt = cached.fetchedAt;
+        });
+      }
+    } catch (cacheError) {
+      debugPrint('Home Cloud listing cache read failed: $cacheError');
+    }
     try {
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
@@ -687,10 +721,26 @@ class _FileManagerPageState extends State<FileManagerPage> {
         directory: target,
       ).timeout(const Duration(seconds: 30));
       if (!mounted || requestId != _loadRequestId) return;
-      setState(() { currentDirectory = target; entries = RemoteFileEntry.sortForDisplay(result); error = null; });
+      setState(() {
+        currentDirectory = target;
+        entries = RemoteFileEntry.sortForDisplay(result);
+        showingCachedListing = false;
+        cachedListingAt = DateTime.now();
+        error = null;
+      });
+      try {
+        final cache = await _getListingCache();
+        await cache.putListing(_listingCacheKey(p, target), result);
+      } catch (cacheError) {
+        debugPrint('Home Cloud listing cache write failed: $cacheError');
+      }
     } catch (e) {
       if (!mounted || requestId != _loadRequestId) return;
-      setState(() { entries = []; error = e.toString().replaceFirst('Bad state: ', ''); });
+      setState(() {
+        error = e.toString().replaceFirst('Bad state: ', '');
+        // Preserve the last cached snapshot for read-only browsing, visibly stale.
+        showingCachedListing = entries.isNotEmpty;
+      });
     } finally {
       if (mounted && requestId == _loadRequestId) setState(() => loading = false);
     }
@@ -1100,7 +1150,25 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ),
         ])),
         const SizedBox(height: 16),
-        if (error != null)
+        if (showingCachedListing)
+          _NeonPanel(child: Row(children: [
+            const Icon(Icons.history_rounded, color: Colors.orangeAccent),
+            const SizedBox(width: 9),
+            Expanded(child: Text(
+              _tr(context,
+                'Показан сохранённый список. Он может не отражать текущее состояние диска.',
+                'Showing a cached listing. It may not reflect the current state of the drive.'),
+              style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+            if (cachedListingAt != null)
+              Text(
+                '${cachedListingAt!.toLocal().hour.toString().padLeft(2, '0')}:${cachedListingAt!.toLocal().minute.toString().padLeft(2, '0')}',
+                style: const TextStyle(color: _muted, fontSize: 11)),
+          ])),
+        if (error != null && entries.isNotEmpty)
+          _NeonPanel(child: Text(
+            '${_tr(context, 'Нет связи с сервером: ', 'Server unavailable: ')}$error',
+            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+        if (error != null && entries.isEmpty)
           _NeonPanel(child: Column(children: [
             const Icon(Icons.cloud_off_rounded, color: Colors.orangeAccent, size: 34),
             const SizedBox(height: 9),
