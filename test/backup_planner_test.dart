@@ -58,7 +58,7 @@ void main() {
       localPath: '/local/photo.jpg',
       sha256: 'b' * 64,
       sizeBytes: 120,
-      lastModified: null,
+      lastModified: DateTime.utc(2026, 12, 29),
     );
     final result = await planner.evaluate(
       fingerprint: changed,
@@ -75,7 +75,7 @@ void main() {
       localPath: '/local/doc.txt',
       sha256: 'c' * 64,
       sizeBytes: 1,
-      lastModified: null,
+      lastModified: DateTime.utc(2026, 12, 29),
     );
 
     expect(
