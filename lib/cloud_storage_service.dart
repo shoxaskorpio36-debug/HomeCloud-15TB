@@ -5,6 +5,7 @@ import 'package:dart_smb2/dart_smb2.dart';
 import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
 import 'models/remote_file_entry.dart';
+import 'services/resume_integrity.dart';
 
 enum CloudProtocol { smb, webdav, sftp, ftp, ftps }
 
@@ -304,47 +305,17 @@ class CloudStorageService {
     }
   }
 
-  Future<String> _hashLocalPrefix(File file, int length) async {
-    final sink = _SingleDigestSink();
-    final converter = sha256.startChunkedConversion(sink);
-    var count = 0;
-    await for (final chunk in file.openRead(0, length)) {
-      converter.add(chunk);
-      count += chunk.length;
-    }
-    converter.close();
-    if (count != length) {
-      throw StateError('Локальная частичная копия неожиданно изменилась.');
-    }
-    return sink.digest.toString();
-  }
+  Future<String> _hashLocalPrefix(File file, int length) =>
+      ResumeIntegrity.hashLocalPrefix(file, length);
 
-  Future<String> _hashSmbPrefix(dynamic remote, int length) async {
-    final sink = _SingleDigestSink();
-    final converter = sha256.startChunkedConversion(sink);
-    int position = 0;
-    const chunkSize = 1024 * 1024;
-    while (position < length) {
-      final remaining = length - position;
-      final requestedLength =
-          remaining < chunkSize ? remaining : chunkSize;
-      final bytes = await remote.read(
-        offset: position,
-        length: requestedLength,
-      ).timeout(const Duration(minutes: 2));
-      if (bytes.isEmpty) {
-        throw StateError('Не удалось проверить уже скачанную часть файла.');
-      }
-      if (bytes.length > requestedLength) {
-        throw StateError('SMB-сервер вернул лишние данные при проверке целостности файла.');
-      }
-      converter.add(bytes);
-      final int chunkLength = bytes.length.toInt();
-      position += chunkLength;
-    }
-    converter.close();
-    return sink.digest.toString();
-  }
+  Future<String> _hashSmbPrefix(dynamic remote, int length) =>
+      ResumeIntegrity.hashRemotePrefix(
+        ( {required int offset, required int length}) => remote.read(
+          offset: offset,
+          length: length,
+        ).timeout(const Duration(minutes: 2)),
+        length,
+      );
 
   /// The SMB library guarantees exclusive creation for uploads up to 1 MiB.
   /// Its documentation warns that concurrent large uploads can race during
