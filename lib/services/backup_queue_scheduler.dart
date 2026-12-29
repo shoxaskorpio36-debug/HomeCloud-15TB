@@ -1,6 +1,8 @@
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../models/backup_folder_binding.dart';
+import '../models/backup_settings.dart';
 import '../models/transfer_task.dart';
 import 'backup_planner.dart';
 import 'transfer_queue_manager.dart';
@@ -32,9 +34,14 @@ class BackupQueueScheduler {
   Future<BackupQueueResult> enqueueCandidates({
     required Iterable<BackupPlanItem> candidates,
     required String profileId,
+    BackupFolderBinding? folderBinding,
   }) async {
     if (profileId.trim().isEmpty) {
       throw ArgumentError.value(profileId, 'profileId', 'Профиль обязателен.');
+    }
+
+    if (folderBinding != null && folderBinding.profileId != profileId) {
+      throw ArgumentError('Привязка папок относится к другому профилю хранилища.');
     }
 
     final existingIds = (await queue.list()).map((task) => task.id).toSet();
@@ -51,11 +58,17 @@ class BackupQueueScheduler {
       }
 
       final fingerprint = item.fingerprint;
+      final remotePath = folderBinding == null
+          ? item.remotePath
+          : folderBinding.pathForCategory(
+              _categoryForKind(kind),
+              p.basename(fingerprint.localPath),
+            );
       final id = sha256.convert([
         profileId,
         fingerprint.sourceId,
         fingerprint.sha256,
-        item.remotePath,
+        remotePath,
       ].join('\n').codeUnits).toString();
 
       if (!existingIds.add(id)) {
@@ -64,7 +77,7 @@ class BackupQueueScheduler {
       }
 
       final now = DateTime.now().toUtc();
-      final name = p.basename(item.remotePath);
+      final name = p.basename(remotePath);
       if (name.isEmpty || name == '.' || name == '..') {
         throw ArgumentError('Не удалось определить безопасное имя файла назначения.');
       }
@@ -73,7 +86,7 @@ class BackupQueueScheduler {
         id: id,
         profileId: profileId,
         sourcePath: fingerprint.localPath,
-        remotePath: item.remotePath,
+        remotePath: remotePath,
         fileName: name,
         kind: kind,
         priority: TransferPriority.automatic,
@@ -87,4 +100,11 @@ class BackupQueueScheduler {
 
     return BackupQueueResult(enqueued: enqueued, alreadyQueued: alreadyQueued);
   }
+
+  BackupCategory _categoryForKind(TransferKind kind) => switch (kind) {
+        TransferKind.backupPhoto => BackupCategory.photos,
+        TransferKind.backupVideo => BackupCategory.videos,
+        TransferKind.backupDocument => BackupCategory.documents,
+        _ => throw ArgumentError('Тип передачи не относится к резервной копии.'),
+      };
 }
