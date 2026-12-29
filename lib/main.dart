@@ -377,6 +377,11 @@ class _HomeShellState extends State<HomeShell> {
       TransferQueuePage(
         queue: _transferQueue,
         onResume: (task) => _resumeSavedDownload(context, task, profiles),
+        canResume: (task) => task.kind == TransferKind.download &&
+            profiles.any((profile) =>
+                '${profile.protocol.name}|${profile.host}|${profile.port}|${profile.share}|${profile.username}' ==
+                    task.profileId &&
+                profile.protocol == StorageProtocol.smb),
         canPause: (task) => task.kind == TransferKind.download &&
             profiles.any((profile) =>
                 '${profile.protocol.name}|${profile.host}|${profile.port}|${profile.share}|${profile.username}' ==

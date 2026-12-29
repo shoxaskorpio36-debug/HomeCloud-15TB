@@ -18,12 +18,14 @@ class TransferQueuePage extends StatefulWidget {
   final Future<void> Function(TransferTask task) onResume;
   final Future<void> Function(TransferTask task) onPause;
   final bool Function(TransferTask task) canPause;
+  final bool Function(TransferTask task) canResume;
   const TransferQueuePage({
     super.key,
     required this.queue,
     required this.onResume,
     required this.onPause,
     required this.canPause,
+    required this.canResume,
   });
 
   @override
@@ -202,7 +204,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                       const SizedBox(height: 8),
                       Text(task.error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11, height: 1.35)),
                     ],
-                    if (task.kind == TransferKind.download &&
+                    if (widget.canResume(task) &&
                         (task.status == TransferStatus.paused ||
                          task.status == TransferStatus.failed ||
                          task.status == TransferStatus.retrying ||
