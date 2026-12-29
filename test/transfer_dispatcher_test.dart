@@ -135,6 +135,27 @@ void main() {
     await Future.wait([...blockersFutures, automatic, manual]);
   });
 
+  test('unregistered queued task cannot block an eligible executor', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    // This smaller task is persisted but has no executor attached yet.
+    await queue.enqueue(_task('not-attached-yet', size: 1));
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = Completer<void>();
+
+    final transfer = dispatcher.submit(
+      _task('registered-task', size: 100),
+      execute: (task, report) async => started.complete(),
+    );
+
+    await started.future.timeout(const Duration(seconds: 3));
+    await transfer;
+    final tasks = await queue.list();
+    expect(tasks.singleWhere((t) => t.id == 'registered-task').status,
+        TransferStatus.completed);
+    expect(tasks.singleWhere((t) => t.id == 'not-attached-yet').status,
+        TransferStatus.queued);
+  });
+
   test('dispatcher attaches to an existing queued task without duplicating it', () async {
     final store = _MemoryStore();
     final queue = TransferQueueManager(store: store);
