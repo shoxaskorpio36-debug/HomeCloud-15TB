@@ -37,16 +37,91 @@ Future<void> main() async {
   // This prevents a fresh transfer from racing startup recovery.
   try {
     await _transferQueue.recoverInterruptedTasks();
+    runApp(const HomeCloudApp());
   } catch (error, stackTrace) {
     debugPrint('Home Cloud transfer queue recovery failed: $error');
     debugPrintStack(stackTrace: stackTrace);
+    runApp(QueueRecoveryFailureApp(error: error.toString()));
   }
-
-  runApp(const HomeCloudApp());
 }
 
 String _tr(BuildContext context, String ru, String en) =>
     Localizations.localeOf(context).languageCode == 'en' ? en : ru;
+
+class QueueRecoveryFailureApp extends StatefulWidget {
+  final String error;
+  const QueueRecoveryFailureApp({super.key, required this.error});
+
+  @override
+  State<QueueRecoveryFailureApp> createState() => _QueueRecoveryFailureAppState();
+}
+
+class _QueueRecoveryFailureAppState extends State<QueueRecoveryFailureApp> {
+  bool checking = false;
+  String? retryError;
+
+  Future<void> _retry() async {
+    if (checking) return;
+    setState(() { checking = true; retryError = null; });
+    try {
+      await _transferQueue.recoverInterruptedTasks();
+      if (!mounted) return;
+      runApp(const HomeCloudApp());
+    } catch (error) {
+      if (mounted) setState(() => retryError = error.toString());
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: _bg),
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 56),
+                const SizedBox(height: 18),
+                const Text(
+                  'Не удалось восстановить очередь передач',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Чтобы не потерять сохранённые задачи, приложение временно заблокировано. Данные очереди не очищены и не перезаписаны.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                SelectableText(widget.error, textAlign: TextAlign.center),
+                if (retryError != null) ...[
+                  const SizedBox(height: 10),
+                  SelectableText(retryError!, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.orangeAccent)),
+                ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: checking ? null : _retry,
+                  icon: checking
+                    ? const SizedBox(width: 18, height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh),
+                  label: Text(checking ? 'Проверяем…' : 'Повторить проверку'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class HomeCloudApp extends StatefulWidget {
   const HomeCloudApp({super.key});
