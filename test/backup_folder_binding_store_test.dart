@@ -60,6 +60,34 @@ void main() {
     expect(await store.loadForProfile('second-nas'), hasLength(1));
   });
 
+  test('serializes concurrent saves across separate store instances', () async {
+    final firstStore = BackupFolderBindingStore();
+    final secondStore = BackupFolderBindingStore();
+    final first = binding();
+    final second = binding(
+      deviceId: 'DEV-1123456789ABCDEF0123456789ABCDEF',
+      root: 'Devices/Tablet_11234567',
+    );
+
+    await Future.wait([
+      firstStore.save(first),
+      secondStore.save(second),
+    ]);
+
+    final reader = BackupFolderBindingStore();
+    expect(
+      (await reader.load(profileId: first.profileId, deviceId: first.deviceId))
+          ?.deviceRootPath,
+      first.deviceRootPath,
+    );
+    expect(
+      (await reader.load(profileId: second.profileId, deviceId: second.deviceId))
+          ?.deviceRootPath,
+      second.deviceRootPath,
+    );
+    expect(await reader.loadForProfile('home-nas'), hasLength(2));
+  });
+
   test('rejects category folder outside its own device directory', () {
     expect(
       () => BackupFolderBinding(
