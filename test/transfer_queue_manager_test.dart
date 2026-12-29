@@ -94,12 +94,24 @@ void main() {
     await expectLater(manager.markRunning('task-1'), throwsStateError);
   });
 
-  test('retry preserves partial progress and clears the previous error', () async {
+  test('running task cannot be paused by changing queue state alone', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
     await manager.markRunning('task-1');
     await manager.updateProgress('task-1', 400);
-    await manager.pause('task-1');
+
+    await expectLater(manager.pause('task-1'), throwsStateError);
+    final stillRunning = (await manager.list()).single;
+    expect(stillRunning.status, TransferStatus.running);
+    expect(stillRunning.transferredBytes, 400);
+  });
+
+  test('retry preserves partial progress and clears the previous error', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task(maxAttempts: 1));
+    await manager.markRunning('task-1');
+    await manager.updateProgress('task-1', 400);
+    await manager.fail('task-1', 'network unavailable');
 
     final queued = await manager.retry('task-1');
     expect(queued.status, TransferStatus.queued);
@@ -111,6 +123,15 @@ void main() {
     final resumed = await manager.markRunning('task-1');
     expect(resumed.status, TransferStatus.running);
     expect(resumed.transferredBytes, 400);
+  });
+
+  test('queued task can be paused before an executor starts', () async {
+    final manager = TransferQueueManager();
+    await manager.enqueue(task());
+
+    final paused = await manager.pause('task-1');
+    expect(paused.status, TransferStatus.paused);
+    expect((await manager.list()).single.status, TransferStatus.paused);
   });
 
 
