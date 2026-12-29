@@ -361,7 +361,7 @@ class CloudStorageService {
           'Копия на сервере не считается проверенной.',
         );
       }
-      final remoteDigestSink = AccumulatorSink<Digest>();
+      final remoteDigestSink = _SingleDigestSink();
       final remoteHasher = sha256.startChunkedConversion(remoteDigestSink);
       try {
         await pool.readChunks(remotePath, (chunk) {
@@ -370,8 +370,8 @@ class CloudStorageService {
       } finally {
         remoteHasher.close();
       }
-      if (remoteDigestSink.events.length != 1 ||
-          remoteDigestSink.events.single.toString() != sourceDigestBefore.toString()) {
+      if (remoteDigestSink.digest == null ||
+          remoteDigestSink.digest.toString() != sourceDigestBefore.toString()) {
         throw StateError(
           'Контрольная сумма SHA-256 удалённого файла не совпадает. '
           'Копия не считается проверенной; проверьте папку перед повторной попыткой.',
@@ -619,5 +619,25 @@ class CloudStorageService {
           await client.disconnect();
         }
     }
+  }
+}
+
+
+/// Receives the single digest emitted when a chunked hash is closed.
+class _SingleDigestSink implements Sink<Digest> {
+  Digest? digest;
+  bool _closed = false;
+
+  @override
+  void add(Digest value) {
+    if (_closed || digest != null) {
+      throw StateError('SHA-256 sink received an unexpected digest.');
+    }
+    digest = value;
+  }
+
+  @override
+  void close() {
+    _closed = true;
   }
 }
