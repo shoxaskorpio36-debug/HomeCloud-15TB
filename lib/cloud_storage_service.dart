@@ -335,7 +335,7 @@ class CloudStorageService {
         throw StateError('SMB-сервер вернул лишние данные при проверке целостности файла.');
       }
       converter.add(bytes);
-      position += bytes.length;
+      position += bytes.length.toInt();
     }
     converter.close();
     return sink.digest.toString();
