@@ -54,6 +54,19 @@ class UploadResumeCheckpoint {
     required this.updatedAt,
   });
 
+  static bool _isSafeRemoteDirectory(String value) {
+    if (value.isEmpty || value == '/') return true;
+    if (value.contains(String.fromCharCode(92)) ||
+        value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+      return false;
+    }
+    final path = value.startsWith('/') ? value.substring(1) : value;
+    if (path.isEmpty || path.endsWith('/')) return false;
+    final segments = path.split('/');
+    return segments.every((segment) =>
+        segment.isNotEmpty && segment != '.' && segment != '..');
+  }
+
   /// The staging name is deterministic, app-owned, and separate from the
   /// user's final filename. It must never be treated as a completed file.
   static String stagingNameFor(String transferId) =>
@@ -71,9 +84,7 @@ class UploadResumeCheckpoint {
         shareName.contains('/') ||
         shareName.contains(String.fromCharCode(92)) ||
         shareName.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
-    final hasUnsafeRemoteDirectory = remoteDirectory.contains(String.fromCharCode(92)) ||
-        remoteDirectory.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
-        remoteDirectory.split('/').any((segment) => segment == '.' || segment == '..');
+    final hasUnsafeRemoteDirectory = !_isSafeRemoteDirectory(remoteDirectory);
     final safeFinalName = finalFileName.isNotEmpty &&
         finalFileName != '.' &&
         finalFileName != '..' &&
