@@ -78,7 +78,8 @@ class DisposableCache {
       return CachedListing(
         entries: List.unmodifiable(entries),
         fetchedAt: fetchedAt,
-        isStale: _clock().toUtc().difference(fetchedAt) > listingTtl,
+        isStale: _clock().toUtc().isBefore(fetchedAt) ||
+            _clock().toUtc().difference(fetchedAt) > listingTtl,
       );
     } on FormatException {
       await file.delete();
@@ -143,8 +144,9 @@ class DisposableCache {
 
   Future<void> _writeAtomically(File target, List<int> bytes) async {
     await target.parent.create(recursive: true);
-    final temp = File('${target.path}.tmp');
-    if (await temp.exists()) await temp.delete();
+    final temp = File(
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.${identityHashCode(bytes)}.tmp',
+    );
     await temp.writeAsBytes(bytes, flush: true);
     if (await target.exists()) await target.delete();
     await temp.rename(target.path);
