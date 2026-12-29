@@ -12,6 +12,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
 import 'models/transfer_task.dart';
+import 'pages/transfer_queue_page.dart';
 import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
 
@@ -570,7 +571,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             uploadSent = sent;
             uploadTotal = total;
           });
-          unawaited(queue.updateProgress(activeTaskId!, sent).catchError((_) => throw StateError('Queue progress save failed')));
+          unawaited(queue.updateProgress(activeTaskId!, sent).then<void>((_) {}).catchError((_) {}));
         },
       ).timeout(const Duration(minutes: 31));
       await queue.complete(activeTaskId!);
@@ -666,7 +667,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             downloadTotal = total;
           });
           if (entry.sizeBytes != null) {
-            unawaited(queue.updateProgress(activeTaskId!, received).catchError((_) => throw StateError('Queue progress save failed')));
+            unawaited(queue.updateProgress(activeTaskId!, received).then<void>((_) {}).catchError((_) {}));
           }
         },
       );
