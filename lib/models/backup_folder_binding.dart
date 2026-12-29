@@ -1,3 +1,5 @@
+import '../models/backup_settings.dart';
+
 /// Explicit remote folder selection for one device and one storage profile.
 ///
 /// Paths must be selected from existing remote directories by the user.
@@ -86,6 +88,22 @@ class BackupFolderBinding {
 
   static bool _isSameOrChild(String candidate, String parent) =>
       candidate == parent || candidate.startsWith('$parent/');
+
+  /// Resolves a safe destination inside this device's selected category folder.
+  String pathForCategory(BackupCategory category, String fileName) {
+    final name = fileName.trim();
+    if (name.isEmpty || name == '.' || name == '..' ||
+        name.contains('/') || name.contains(String.fromCharCode(92)) ||
+        name.codeUnits.any((unit) => unit < 32 || unit == 127)) {
+      throw ArgumentError.value(fileName, 'fileName', 'Недопустимое имя файла.');
+    }
+    final directory = switch (category) {
+      BackupCategory.photos => photosPath,
+      BackupCategory.videos => videosPath,
+      BackupCategory.documents => documentsPath,
+    };
+    return '$directory/$name';
+  }
 
   Map<String, Object?> toJson() => {
         'profileId': profileId,
