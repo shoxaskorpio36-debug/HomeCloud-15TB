@@ -186,4 +186,22 @@ void main() {
     expect(await durable.readAsString(), 'persistent');
     expect(await partial.readAsString(), 'partial-transfer');
   });
+  test('filesystem-invalid cache entries become safe cache misses', () async {
+    final listingKey = 'filesystem-invalid-listing';
+    final listingHash = sha256.convert(utf8.encode(listingKey)).toString();
+    final listingPath = Directory('${root.path}/listings/$listingHash.json');
+    await listingPath.create(recursive: true);
+
+    final thumbnailKey = 'filesystem-invalid-thumbnail';
+    final thumbnailHash = sha256.convert(utf8.encode(thumbnailKey)).toString();
+    final thumbnailPath = Directory('${root.path}/thumbnails/$thumbnailHash');
+    await thumbnailPath.create(recursive: true);
+
+    expect(await cache.getListing(listingKey), isNull);
+    expect(await cache.getThumbnail(thumbnailKey), isNull);
+    // Failed best-effort cleanup must not escape into the caller.
+    expect(await listingPath.exists(), isTrue);
+    expect(await thumbnailPath.exists(), isTrue);
+  });
+
 }
