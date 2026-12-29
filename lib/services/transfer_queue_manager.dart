@@ -212,10 +212,14 @@ class TransferQueueManager {
 
   Future<TransferTask> pause(String id) => _serialized(() async {
     final task = await _require(id);
-    if (task.status != TransferStatus.running &&
-        task.status != TransferStatus.queued &&
+    // A persisted status change cannot stop an executor that is already
+    // performing network I/O. Running tasks must be stopped cooperatively by
+    // the dispatcher before they can safely become paused.
+    if (task.status != TransferStatus.queued &&
         task.status != TransferStatus.retrying) {
-      throw StateError('Эту задачу нельзя приостановить.');
+      throw StateError(
+        'Активную передачу нельзя приостановить напрямую: сначала её должен безопасно остановить исполнитель.',
+      );
     }
     final updated = task.copyWith(status: TransferStatus.paused);
     await _replace(updated);
