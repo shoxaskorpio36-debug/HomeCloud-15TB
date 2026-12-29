@@ -14,14 +14,15 @@ String _tr(BuildContext context, String ru, String en) =>
     Localizations.localeOf(context).languageCode == 'en' ? en : ru;
 
 class TransferQueuePage extends StatefulWidget {
-  const TransferQueuePage({super.key});
+  final TransferQueueManager queue;
+  const TransferQueuePage({super.key, required this.queue});
 
   @override
   State<TransferQueuePage> createState() => _TransferQueuePageState();
 }
 
 class _TransferQueuePageState extends State<TransferQueuePage> {
-  final TransferQueueManager _queue = TransferQueueManager();
+  TransferQueueManager get _queue => widget.queue;
   late Future<List<TransferTask>> _tasks;
   Timer? _pollTimer;
 
