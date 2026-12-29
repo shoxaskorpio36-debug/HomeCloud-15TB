@@ -181,7 +181,6 @@ void main() {
 
   test('queue selects smaller known files first and unknown sizes last', () async {
     final manager = TransferQueueManager(store: _MemoryTransferQueueStore());
-    final now = DateTime.utc(2026, 12, 29);
     await manager.enqueue(task(id: 'large', totalBytes: 9000));
     await manager.enqueue(task(id: 'unknown', totalBytes: 0));
     await manager.enqueue(task(id: 'small', totalBytes: 100));
