@@ -149,6 +149,10 @@ void main() {
       r'Photos\\outside.txt',
       'Photos/hidden/..',
       'Photos/file.txt/',
+      'Photos//file.txt',
+      '/Photos//file.txt',
+      '//Photos/file.txt',
+      ' Photos/file.txt ',
       'Photos/file\nname.txt',
     ]) {
       await expectLater(
