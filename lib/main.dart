@@ -651,7 +651,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         final resumeDirectory = Directory('${supportDirectory.path}/homecloud-resume');
         await resumeDirectory.create(recursive: true);
         final resumeKey = sha256.convert(utf8.encode(
-          '${p.protocol.name}|${p.host}|${p.share}|${p.username}|${entry.path}',
+          '${_profileKey(p)}|${entry.path}',
         )).toString();
         temporary = File('${resumeDirectory.path}/$resumeKey.part');
       } else {
