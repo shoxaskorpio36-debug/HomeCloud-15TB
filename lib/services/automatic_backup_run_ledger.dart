@@ -12,7 +12,7 @@ class AutomaticBackupRunLedger {
   static const _countKey = 'home_cloud_auto_backup_runs_today_v1';
   static const _lastStartedKey = 'home_cloud_auto_backup_last_started_v1';
 
-  Future<void> _tail = Future<void>.value();
+  static Future<void> _tail = Future<void>.value();
 
   Future<T> _serialized<T>(Future<T> Function() action) {
     final result = _tail.then((_) => action());
