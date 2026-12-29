@@ -200,5 +200,70 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('truncates an oversized local partial and restarts safely at byte zero', () async {
+      final remote = List<int>.generate(17, (i) => i + 30);
+      await partial.writeAsBytes(List<int>.filled(25, 99));
+      final downloadOffsets = <int>[];
+
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 6,
+        readRemote: ({required int offset, required int length}) async {
+          downloadOffsets.add(offset);
+          final end = offset + length < remote.length
+              ? offset + length
+              : remote.length;
+          return remote.sublist(offset, end);
+        },
+      );
+
+      expect(downloadOffsets.first, 0);
+      expect(await partial.readAsBytes(), remote);
+    });
+
+    test('keeps the existing partial intact if remote prefix validation fails', () async {
+      final savedPrefix = List<int>.generate(12, (i) => i + 1);
+      await partial.writeAsBytes(savedPrefix);
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: 30,
+          chunkSize: 6,
+          readRemote: ({required int offset, required int length}) async {
+            throw SocketException('network lost during prefix verification');
+          },
+        ),
+        throwsA(isA<SocketException>()),
+      );
+
+      expect(await partial.readAsBytes(), savedPrefix);
+    });
+
+    test('reports absolute progress beginning at the verified resume offset', () async {
+      final remote = List<int>.generate(31, (i) => i + 4);
+      await partial.writeAsBytes(remote.sublist(0, 13));
+      final progress = <int>[];
+
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 7,
+        readRemote: ({required int offset, required int length}) async {
+          final end = offset + length < remote.length
+              ? offset + length
+              : remote.length;
+          return remote.sublist(offset, end);
+        },
+        onProgress: (received, total) => progress.add(received),
+      );
+
+      expect(progress.first, 13);
+      expect(progress.last, remote.length);
+      expect(progress, orderedEquals(progress.toList()..sort()));
+      expect(await partial.readAsBytes(), remote);
+    });
   });
 }
