@@ -148,27 +148,40 @@ class DisposableCache {
   }
 
   Future<void> _trimThumbnails() async {
-    final files = <File>[];
-    if (await _thumbnails.exists()) {
-      await for (final entity in _thumbnails.list(followLinks: false)) {
-        if (entity is File && !entity.path.endsWith('.tmp')) files.add(entity);
+    // Trimming is maintenance, never a reason to fail a thumbnail write.
+    try {
+      final files = <File>[];
+      if (await _thumbnails.exists()) {
+        await for (final entity in _thumbnails.list(followLinks: false)) {
+          if (entity is File && !entity.path.endsWith('.tmp')) files.add(entity);
+        }
       }
-    }
-    final records = <({File file, DateTime touched, int size})>[];
-    for (final file in files) {
-      records.add((
-        file: file,
-        touched: await file.lastModified(),
-        size: await file.length(),
-      ));
-    }
-    records.sort((a, b) => a.touched.compareTo(b.touched));
-    var total = records.fold<int>(0, (sum, item) => sum + item.size);
-    for (final item in records) {
-      if (total <= maxThumbnailBytes) break;
-      await item.file.delete();
-      total -= item.size;
-      if (total < 0) total = 0;
+      final records = <({File file, DateTime touched, int size})>[];
+      for (final file in files) {
+        try {
+          records.add((
+            file: file,
+            touched: await file.lastModified(),
+            size: await file.length(),
+          ));
+        } on FileSystemException {
+          // A concurrent cache eviction/write can remove an entry mid-scan.
+        }
+      }
+      records.sort((a, b) => a.touched.compareTo(b.touched));
+      var total = records.fold<int>(0, (sum, item) => sum + item.size);
+      for (final item in records) {
+        if (total <= maxThumbnailBytes) break;
+        try {
+          await item.file.delete();
+          total -= item.size;
+          if (total < 0) total = 0;
+        } on FileSystemException {
+          // Keep going; one undeletable cache entry must not block others.
+        }
+      }
+    } on FileSystemException {
+      // Cache listing/cleanup is best-effort; callers still keep the new item.
     }
   }
 
