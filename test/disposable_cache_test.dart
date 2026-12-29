@@ -105,14 +105,26 @@ void main() {
     expect(await cache.getListing('profile-b|/Photos'), isNull);
   });
 
-  test('thumbnail cache enforces size cap and evicts least recently used', () async {
+  test('thumbnail cache evicts the least recently used entry', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 6,
+      clock: () => now,
+    );
     await cache.putThumbnail('one', [1, 2, 3]);
     now = now.add(const Duration(seconds: 1));
     await cache.putThumbnail('two', [4, 5, 6]);
 
-    expect(await cache.getThumbnail('one'), isNull);
-    expect(await cache.getThumbnail('two'), [4, 5, 6]);
-    expect(await cache.thumbnailBytesUsed(), 3);
+    // Touch the older entry so the second one becomes least recently used.
+    now = now.add(const Duration(seconds: 1));
+    expect(await cache.getThumbnail('one'), [1, 2, 3]);
+    now = now.add(const Duration(seconds: 1));
+    await cache.putThumbnail('three', [7, 8, 9]);
+
+    expect(await cache.getThumbnail('one'), [1, 2, 3]);
+    expect(await cache.getThumbnail('two'), isNull);
+    expect(await cache.getThumbnail('three'), [7, 8, 9]);
+    expect(await cache.thumbnailBytesUsed(), 6);
   });
 
   test('concurrent thumbnail writes leave one complete cache entry', () async {
