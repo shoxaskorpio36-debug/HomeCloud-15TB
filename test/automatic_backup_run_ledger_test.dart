@@ -42,6 +42,20 @@ void main() {
     expect(await ledger.runsStartedToday(now: now), 2);
   });
 
+  test('separate ledger instances share serialized daily reservations', () async {
+    final first = AutomaticBackupRunLedger();
+    final second = AutomaticBackupRunLedger();
+    final now = DateTime(2026, 12, 29, 12);
+    final results = await Future.wait([
+      first.recordStart(now: now),
+      second.recordStart(now: now.add(const Duration(seconds: 1))),
+      first.recordStart(now: now.add(const Duration(seconds: 2))),
+      second.recordStart(now: now.add(const Duration(seconds: 3))),
+    ]);
+    expect(results.where((accepted) => accepted).length, 2);
+    expect(await first.runsStartedToday(now: now), 2);
+  });
+
   test('corrupt negative persisted count fails closed', () async {
     final now = DateTime(2026, 12, 29, 12);
     SharedPreferences.setMockInitialValues({
