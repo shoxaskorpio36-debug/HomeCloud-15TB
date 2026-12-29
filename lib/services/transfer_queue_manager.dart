@@ -226,6 +226,21 @@ class TransferQueueManager {
     return updated;
   });
 
+  /// Marks a task paused only after its executor has stopped safely.
+  Future<TransferTask> markPausedAfterExecutorStopped(String id) =>
+      _serialized(() async {
+        final task = await _require(id);
+        if (task.status != TransferStatus.running) {
+          throw StateError('Приостановить можно только активную задачу.');
+        }
+        final updated = task.copyWith(
+          status: TransferStatus.paused,
+          error: 'Передача приостановлена пользователем. Прогресс сохранён.',
+        );
+        await _replace(updated);
+        return updated;
+      });
+
   Future<TransferTask> complete(String id) => _serialized(() async {
     final task = await _require(id);
     if (task.status != TransferStatus.running) {
