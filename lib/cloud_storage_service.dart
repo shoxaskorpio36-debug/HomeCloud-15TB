@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:dart_smb2/dart_smb2.dart';
 import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
@@ -329,6 +330,10 @@ class CloudStorageService {
         );
       }
 
+      // Hash the source before transfer so a file changed during upload
+      // cannot be reported as a verified copy.
+      final sourceDigestBefore = await sha256.bind(localFile.openRead()).first;
+
       await pool.uploadFile(
         localFile.path,
         remotePath,
@@ -344,6 +349,32 @@ class CloudStorageService {
         throw StateError(
           'Сервер не подтвердил размер загруженного файла. '
           'Проверьте содержимое папки перед повторной попыткой.',
+        );
+      }
+
+      // Confirm the local source stayed stable and hash the remote bytes
+      // without loading the complete file into memory.
+      final sourceDigestAfter = await sha256.bind(localFile.openRead()).first;
+      if (sourceDigestAfter.toString() != sourceDigestBefore.toString()) {
+        throw StateError(
+          'Исходный файл изменился во время загрузки. '
+          'Копия на сервере не считается проверенной.',
+        );
+      }
+      final remoteDigestSink = AccumulatorSink<Digest>();
+      final remoteHasher = sha256.startChunkedConversion(remoteDigestSink);
+      try {
+        await pool.readChunks(remotePath, (chunk) {
+          remoteHasher.add(chunk);
+        }).timeout(const Duration(minutes: 30));
+      } finally {
+        remoteHasher.close();
+      }
+      if (remoteDigestSink.events.length != 1 ||
+          remoteDigestSink.events.single.toString() != sourceDigestBefore.toString()) {
+        throw StateError(
+          'Контрольная сумма SHA-256 удалённого файла не совпадает. '
+          'Копия не считается проверенной; проверьте папку перед повторной попыткой.',
         );
       }
       onProgress?.call(size, size);
