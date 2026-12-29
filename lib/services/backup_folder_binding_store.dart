@@ -8,7 +8,9 @@ import '../models/backup_folder_binding.dart';
 /// It does not create, rename, move, or delete anything on the server.
 class BackupFolderBindingStore {
   static const _key = 'home_cloud_backup_folder_bindings_v1';
-  Future<void> _writeTail = Future<void>.value();
+  // Shared across store instances so concurrent profile/device saves cannot
+  // overwrite each other's read-modify-write snapshots in SharedPreferences.
+  static Future<void> _writeTail = Future<void>.value();
 
   String _bindingKey(String profileId, String deviceId) =>
       '$profileId\n$deviceId';
