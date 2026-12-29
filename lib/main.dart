@@ -550,16 +550,17 @@ class _FileManagerPageState extends State<FileManagerPage> {
           'A file with this name already exists. Rename the file on your phone.'));
       }
 
-      activeTaskId = sha256.convert(utf8.encode(
+      final taskId = sha256.convert(utf8.encode(
         'upload|${_profileKey(p)}|${targetFolder.path}/${selected.name}|${DateTime.now().microsecondsSinceEpoch}',
       )).toString();
+      activeTaskId = taskId;
       await queue.enqueue(TransferTask(
-        id: activeTaskId, profileId: _profileKey(p), sourcePath: localFile.path,
+        id: taskId, profileId: _profileKey(p), sourcePath: localFile.path,
         remotePath: '${targetFolder.path}/${selected.name}', fileName: selected.name,
         kind: TransferKind.upload, status: TransferStatus.queued,
         totalBytes: selectedSize, createdAt: DateTime.now(), updatedAt: DateTime.now(),
       ));
-      await queue.markRunning(activeTaskId);
+      await queue.markRunning(taskId);
       await _service.uploadNewFile(
         connection,
         localFile: localFile,
@@ -571,10 +572,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             uploadSent = sent;
             uploadTotal = total;
           });
-          unawaited(queue.updateProgress(activeTaskId, sent).then<void>((_) {}).catchError((_) {}));
+          unawaited(queue.updateProgress(taskId, sent).then<void>((_) {}).catchError((_) {}));
         },
       ).timeout(const Duration(minutes: 31));
-      await queue.complete(activeTaskId);
+      await queue.complete(taskId);
 
       if (!mounted) return;
       _showUploadMessage(_tr(context,
@@ -636,22 +637,23 @@ class _FileManagerPageState extends State<FileManagerPage> {
         final tempDirectory = await getTemporaryDirectory();
         temporary = File('${tempDirectory.path}/homecloud-${DateTime.now().microsecondsSinceEpoch}.download');
       }
-      activeTaskId = sha256.convert(utf8.encode(
+      final taskId = sha256.convert(utf8.encode(
         'download|${_profileKey(p)}|${entry.path}',
       )).toString();
+      activeTaskId = taskId;
       TransferTask? existingTask;
       for (final task in await queue.list()) {
-        if (task.id == activeTaskId) { existingTask = task; break; }
+        if (task.id == taskId) { existingTask = task; break; }
       }
       if (existingTask == null) {
         await queue.enqueue(TransferTask(
-          id: activeTaskId, profileId: _profileKey(p), sourcePath: entry.path,
+          id: taskId, profileId: _profileKey(p), sourcePath: entry.path,
           remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
           status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
           createdAt: DateTime.now(), updatedAt: DateTime.now(),
         ));
       } else if (existingTask.status == TransferStatus.completed) {
-        await queue.remove(activeTaskId);
+        await queue.remove(taskId);
         await queue.enqueue(TransferTask(
           id: activeTaskId, profileId: _profileKey(p), sourcePath: entry.path,
           remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
@@ -659,7 +661,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
           createdAt: DateTime.now(), updatedAt: DateTime.now(),
         ));
       } else if (existingTask.status == TransferStatus.paused || existingTask.status == TransferStatus.failed) {
-        await queue.retry(activeTaskId);
+        await queue.retry(taskId);
       }
       await queue.markRunning(activeTaskId);
       await _service.downloadFile(
@@ -683,7 +685,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             downloadTotal = total;
           });
           if (entry.sizeBytes != null) {
-            unawaited(queue.updateProgress(activeTaskId, received).then<void>((_) {}).catchError((_) {}));
+            unawaited(queue.updateProgress(taskId, received).then<void>((_) {}).catchError((_) {}));
           }
         },
       );
