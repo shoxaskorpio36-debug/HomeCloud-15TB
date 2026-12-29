@@ -259,4 +259,41 @@ void main() {
     expect(await thumbnailPath.exists(), isTrue);
   });
 
+  test('concurrent listing writes preserve the configured entry limit', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxListingEntries: 2,
+      clock: () => now,
+    );
+    await Future.wait(List.generate(8, (index) => cache.putListing(
+      'parallel-$index',
+      [
+        RemoteFileEntry(
+          name: 'file-$index.txt',
+          path: 'file-$index.txt',
+          isDirectory: false,
+        ),
+      ],
+    )));
+    final files = Directory('${root.path}/listings')
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.json'));
+    expect(files.length, lessThanOrEqualTo(2));
+  });
+
+  test('concurrent thumbnail writes preserve the configured byte limit', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxThumbnailBytes: 6,
+      clock: () => now,
+    );
+    await Future.wait([
+      cache.putThumbnail('parallel-a', [1, 1, 1, 1]),
+      cache.putThumbnail('parallel-b', [2, 2, 2, 2]),
+      cache.putThumbnail('parallel-c', [3, 3, 3, 3]),
+    ]);
+    expect(await cache.thumbnailBytesUsed(), lessThanOrEqualTo(6));
+  });
+
 }
