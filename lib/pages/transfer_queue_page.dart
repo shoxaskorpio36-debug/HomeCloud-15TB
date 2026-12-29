@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/transfer_task.dart';
 import '../services/transfer_queue_manager.dart';
 
-const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
 const _cyan = Color(0xFF00D9F5);
 const _purple = Color(0xFFB44BFF);
