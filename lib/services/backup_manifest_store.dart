@@ -35,29 +35,31 @@ class BackupManifestStore implements BackupManifestRepository {
     );
     final database = await (factory ?? databaseFactory).openDatabase(
       resolvedPath,
-      version: 2,
-      onCreate: (db, version) async {
-        await _createTable(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          // Old rows cannot be safely assigned to a storage profile. Preserve
-          // them under an empty legacy profile so they never suppress a backup
-          // on any real profile; new records are profile-scoped.
-          await db.execute('DROP INDEX IF EXISTS backup_manifest_source');
-          await db.execute(
-            'ALTER TABLE $_table RENAME TO ${_table}_legacy',
-          );
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (db, version) async {
           await _createTable(db);
-          await db.execute('''
-            INSERT INTO $_table
-              (profile_id, source_id, sha256, size_bytes, remote_path, verified_at)
-            SELECT '', source_id, sha256, size_bytes, remote_path, verified_at
-            FROM ${_table}_legacy
-          ''');
-          await db.execute('DROP TABLE ${_table}_legacy');
-        }
-      },
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            // Old rows cannot be safely assigned to a storage profile. Preserve
+            // them under an empty legacy profile so they never suppress a backup
+            // on any real profile; new records are profile-scoped.
+            await db.execute('DROP INDEX IF EXISTS backup_manifest_source');
+            await db.execute(
+              'ALTER TABLE $_table RENAME TO ${_table}_legacy',
+            );
+            await _createTable(db);
+            await db.execute('''
+              INSERT INTO $_table
+                (profile_id, source_id, sha256, size_bytes, remote_path, verified_at)
+              SELECT '', source_id, sha256, size_bytes, remote_path, verified_at
+              FROM ${_table}_legacy
+            ''');
+            await db.execute('DROP TABLE ${_table}_legacy');
+          }
+        },
+      ),
     );
     return BackupManifestStore._(database);
   }
