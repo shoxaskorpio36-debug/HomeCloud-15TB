@@ -388,7 +388,10 @@ void main() {
         },
       );
 
-      expect(resumedOffsets.first, 10);
+      // The writer first re-reads the saved prefix from byte zero to verify
+      // it still matches the remote file, then resumes appending at byte 10.
+      expect(resumedOffsets, containsAll(<int>[0, 10, 20]));
+      expect(resumedOffsets, contains(10));
       expect(await partial.readAsBytes(), remote);
     });
   });
