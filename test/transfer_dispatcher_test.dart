@@ -204,4 +204,28 @@ void main() {
     expect((await queue.list()).singleWhere((t) => t.id == 'next-task').status,
         TransferStatus.completed);
   });
+
+  test('concurrent attach calls cannot register duplicate executors', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    await queue.enqueue(_task('single-task'));
+    final dispatcher = TransferDispatcher(queue: queue);
+    final gate = Completer<void>();
+    var executions = 0;
+
+    final first = dispatcher.attach('single-task', execute: (task, report) async {
+      executions++;
+      await gate.future;
+    });
+    final second = dispatcher.attach('single-task', execute: (task, report) async {
+      executions++;
+    });
+
+    await expectLater(second, throwsStateError);
+    await _waitFor(() => executions == 1);
+    gate.complete();
+    await first;
+
+    expect(executions, 1);
+    expect((await queue.list()).single.status, TransferStatus.completed);
+  });
 }
