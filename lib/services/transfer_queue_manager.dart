@@ -45,11 +45,12 @@ class TransferQueueManager {
 
   /// Returns the next eligible task: known, smaller files first; unknown sizes
   /// follow known sizes in FIFO order. Active transfers are never preempted.
-  Future<TransferTask?> nextQueuedTask() => _serialized(() async {
+  Future<TransferTask?> nextQueuedTask({Set<String>? eligibleIds}) => _serialized(() async {
     final tasks = await _store.load();
     final pending = tasks.where((task) =>
-      task.status == TransferStatus.queued ||
-      task.status == TransferStatus.retrying
+      (task.status == TransferStatus.queued ||
+       task.status == TransferStatus.retrying) &&
+      (eligibleIds == null || eligibleIds.contains(task.id))
     ).toList();
     if (pending.isEmpty) return null;
     pending.sort(_comparePending);
