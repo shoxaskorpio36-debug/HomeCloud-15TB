@@ -26,14 +26,19 @@ class BackupPlanner {
   const BackupPlanner({required this.manifest});
 
   Future<BackupPlanItem> evaluate({
+    required String profileId,
     required BackupFileFingerprint fingerprint,
     required String remotePath,
   }) async {
+    if (profileId.trim().isEmpty) {
+      throw ArgumentError.value(profileId, 'profileId', 'Профиль обязателен.');
+    }
     if (remotePath.trim().isEmpty) {
       throw ArgumentError.value(remotePath, 'remotePath', 'Путь назначения обязателен.');
     }
 
     final verified = await manifest.contains(
+      profileId: profileId,
       sourceId: fingerprint.sourceId,
       sha256: fingerprint.sha256,
       sizeBytes: fingerprint.sizeBytes,
