@@ -8,12 +8,17 @@ import 'package:homecloud15tb/services/transfer_queue_store.dart';
 
 class _MemoryStore extends TransferQueueStore {
   List<TransferTask> tasks = [];
+  bool failNextSave = false;
 
   @override
   Future<List<TransferTask>> load() async => List<TransferTask>.from(tasks);
 
   @override
   Future<void> save(List<TransferTask> value) async {
+    if (failNextSave) {
+      failNextSave = false;
+      throw StateError('simulated queue storage failure');
+    }
     tasks = List<TransferTask>.from(value);
   }
 
@@ -21,6 +26,24 @@ class _MemoryStore extends TransferQueueStore {
   Future<void> remove(String id) async {
     tasks.removeWhere((task) => task.id == id);
   }
+
+  test('scheduler storage failure releases unstarted task for safe reattachment', () async {
+    final store = _MemoryStore();
+    final queue = TransferQueueManager(store: store);
+    await queue.enqueue(_task('storage-failure'));
+    final dispatcher = TransferDispatcher(queue: queue);
+    store.failNextSave = true;
+
+    final attached = dispatcher.attach(
+      'storage-failure',
+      execute: (task, report) async {},
+    );
+
+    await expectLater(attached, throwsStateError);
+    expect(dispatcher.activeExecutors, 0);
+    expect((await queue.list()).single.status, TransferStatus.queued);
+  });
+
 }
 
 TransferTask _task(
