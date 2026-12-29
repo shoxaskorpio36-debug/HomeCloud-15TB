@@ -61,16 +61,20 @@ class UploadResumeCheckpoint {
 
   bool get hasValidStructure {
     final safeId = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
-    final safeName = RegExp(r'^[^/\\\u0000-\u001F\u007F]+$');
     final digest = RegExp(r'^[a-f0-9]{64}$');
+    final hasControlCharacters =
+        RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(finalFileName);
+    final safeFinalName = finalFileName.isNotEmpty &&
+        finalFileName != '.' &&
+        finalFileName != '..' &&
+        !finalFileName.contains('/') &&
+        !finalFileName.contains(String.fromCharCode(92)) &&
+        !hasControlCharacters;
     return safeId.hasMatch(transferId) &&
         profileId.trim().isNotEmpty &&
         hostFingerprint.trim().isNotEmpty &&
         shareName.trim().isNotEmpty &&
-        finalFileName.isNotEmpty &&
-        finalFileName != '.' &&
-        finalFileName != '..' &&
-        safeName.hasMatch(finalFileName) &&
+        safeFinalName &&
         stagingFileName == stagingNameFor(transferId) &&
         sourcePath.trim().isNotEmpty &&
         sourceSize >= 0 &&
@@ -81,26 +85,7 @@ class UploadResumeCheckpoint {
         digest.hasMatch(confirmedPrefixSha256) &&
         chunkSize >= minimumChunkSize &&
         chunkSize <= maximumChunkSize &&
-        createdAt.isBefore(updatedAt) ||
-        (createdAt.isAtSameMomentAs(updatedAt) &&
-            safeId.hasMatch(transferId) &&
-            profileId.trim().isNotEmpty &&
-            hostFingerprint.trim().isNotEmpty &&
-            shareName.trim().isNotEmpty &&
-            finalFileName.isNotEmpty &&
-            finalFileName != '.' &&
-            finalFileName != '..' &&
-            safeName.hasMatch(finalFileName) &&
-            stagingFileName == stagingNameFor(transferId) &&
-            sourcePath.trim().isNotEmpty &&
-            sourceSize >= 0 &&
-            sourceModifiedMicros >= 0 &&
-            digest.hasMatch(sourceSha256) &&
-            confirmedOffset >= 0 &&
-            confirmedOffset <= sourceSize &&
-            digest.hasMatch(confirmedPrefixSha256) &&
-            chunkSize >= minimumChunkSize &&
-            chunkSize <= maximumChunkSize);
+        !updatedAt.isBefore(createdAt);
   }
 
   UploadResumeDecision evaluate({
