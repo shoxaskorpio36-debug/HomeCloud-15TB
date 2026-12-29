@@ -75,11 +75,13 @@ class DisposableCache {
               : DateTime.parse(item['modified_at'] as String),
         );
       }).toList(growable: false);
+      // Use one clock sample to avoid inconsistent TTL decisions at a boundary.
+      final now = _clock().toUtc();
       return CachedListing(
         entries: List.unmodifiable(entries),
         fetchedAt: fetchedAt,
-        isStale: _clock().toUtc().isBefore(fetchedAt) ||
-            _clock().toUtc().difference(fetchedAt) >= listingTtl,
+        isStale: now.isBefore(fetchedAt) ||
+            now.difference(fetchedAt) >= listingTtl,
       );
     } on FormatException {
       await file.delete();
