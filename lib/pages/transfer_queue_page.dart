@@ -102,8 +102,8 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-    const Positioned(top: -100, right: -110, child: _QueueGlow(color: _purple)),
-    const Positioned(bottom: 80, left: -150, child: _QueueGlow(color: _cyan)),
+    Positioned(top: -100, right: -110, child: _QueueGlow(color: Theme.of(context).extension<AppThemePalette>()?.secondary ?? _purple)),
+    Positioned(bottom: 80, left: -150, child: _QueueGlow(color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan)),
     FutureBuilder<List<TransferTask>>(
       future: _tasks,
       builder: (context, snapshot) {
@@ -112,18 +112,18 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           children: [
             Row(children: [
-              const Icon(Icons.cloud_sync_rounded, color: _cyan, size: 30),
+              Icon(Icons.cloud_sync_rounded, color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan, size: 30),
               const SizedBox(width: 11),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_tr(context, 'Очередь передач', 'Transfer queue'),
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                 Text(_tr(context, 'СОСТОЯНИЕ ПЕРЕДАЧ • АВТООБНОВЛЕНИЕ 2 СЕК', 'TRANSFER STATUS • AUTO-REFRESH 2 SEC'),
-                    style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
+                    style: TextStyle(color: Theme.of(context).extension<AppThemePalette>()?.muted ?? _muted, fontSize: 9, letterSpacing: 1.1)),
               ])),
               IconButton(
                 tooltip: _tr(context, 'Обновить', 'Refresh'),
                 onPressed: _refresh,
-                icon: const Icon(Icons.refresh_rounded, color: _cyan),
+                icon: Icon(Icons.refresh_rounded, color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan),
               ),
             ]),
             const SizedBox(height: 17),
@@ -140,7 +140,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
               ))
             else if (tasks.isEmpty)
               _QueuePanel(child: Column(children: [
-                const Icon(Icons.cloud_done_outlined, color: _cyan, size: 52),
+                Icon(Icons.cloud_done_outlined, color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan, size: 52),
                 const SizedBox(height: 12),
                 Text(_tr(context, 'Очередь пока пуста', 'The queue is empty'),
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -149,11 +149,11 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                     'Здесь будут отображаться реальные загрузки и скачивания, их прогресс и результат.',
                     'Real uploads and downloads, their progress and results will appear here.'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: _muted, height: 1.45)),
+                    style: TextStyle(color: Theme.of(context).extension<AppThemePalette>()?.muted ?? _muted, height: 1.45)),
               ]))
             else ...[
               _QueuePanel(child: Row(children: [
-                const Icon(Icons.list_alt_rounded, color: _cyan),
+                Icon(Icons.list_alt_rounded, color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan),
                 const SizedBox(width: 9),
                 Text(_tr(context, 'Всего задач: ${tasks.length}', 'Total tasks: ${tasks.length}'),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
