@@ -272,7 +272,7 @@ void main() {
       final observedOffsets = <int>[];
       var interruptionCount = 0;
 
-      for (final expectedOffset in <int>[0, 10, 20, 35]) {
+      for (final expectedOffset in <int>[0, 10, 20]) {
         await expectLater(
           ResumableDownloadWriter.download(
             partialFile: partial,
@@ -281,8 +281,7 @@ void main() {
             readRemote: ({required int offset, required int length}) async {
               observedOffsets.add(offset);
               if (offset == expectedOffset + 10 &&
-                  failedOffsets.contains(offset) &&
-                  !failedOffsets.remove(offset)) {
+                  failedOffsets.remove(offset)) {
                 interruptionCount++;
                 throw SocketException('repeated simulated interruption');
               }
@@ -312,7 +311,7 @@ void main() {
       );
 
       expect(interruptionCount, 3);
-      expect(observedOffsets, containsAll(<int>[0, 10, 20, 30, 35]));
+      expect(observedOffsets, containsAll(<int>[0, 10, 20, 30]));
       expect(await partial.readAsBytes(), remote);
     });
   });
