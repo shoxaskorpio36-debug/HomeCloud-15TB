@@ -70,7 +70,7 @@ class BackupFolderBinding {
 
   static String _normalizeRemotePath(String value, String field) {
     final path = value.trim();
-    if (path.isEmpty || path.contains(r'\') ||
+    if (path.isEmpty || path.contains(String.fromCharCode(92)) ||
         path.codeUnits.any((unit) => unit < 32 || unit == 127)) {
       throw ArgumentError.value(value, field, 'Некорректный путь к папке.');
     }
