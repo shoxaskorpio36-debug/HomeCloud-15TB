@@ -104,6 +104,9 @@ class DisposableCache {
     await initialize();
     final file = File(p.join(_thumbnails.path, _key(key)));
     await _writeAtomically(file, bytes);
+    // Use the injected clock consistently for LRU ordering, independent of
+    // the filesystem's wall clock or temporary-file creation timestamp.
+    await file.setLastModified(_clock());
     await _trimThumbnails();
   }
 
