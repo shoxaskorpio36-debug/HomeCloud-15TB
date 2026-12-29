@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,19 @@ import 'upload_resume_checkpoint.dart';
 /// and never treats a checkpoint as proof that remote bytes are valid.
 class UploadResumeCheckpointStore {
   static const storageKey = 'home_cloud_upload_resume_checkpoints_v1';
+
+  // Serialize read-modify-write operations across store instances in this
+  // Dart isolate. SharedPreferences has no transactional update primitive.
+  static Future<void> _writeTail = Future<void>.value();
+
+  static Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = _writeTail.then((_) => operation());
+    _writeTail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return result;
+  }
 
   Future<List<UploadResumeCheckpoint>> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -42,7 +56,10 @@ class UploadResumeCheckpointStore {
     }
   }
 
-  Future<void> save(List<UploadResumeCheckpoint> checkpoints) async {
+  Future<void> save(List<UploadResumeCheckpoint> checkpoints) =>
+      _serialize(() => _saveUnlocked(checkpoints));
+
+  Future<void> _saveUnlocked(List<UploadResumeCheckpoint> checkpoints) async {
     final ids = <String>{};
     for (final checkpoint in checkpoints) {
       if (!checkpoint.hasValidStructure) {
@@ -58,7 +75,7 @@ class UploadResumeCheckpointStore {
     if (!saved) throw StateError('Не удалось сохранить контрольные точки загрузок.');
   }
 
-  Future<void> upsert(UploadResumeCheckpoint checkpoint) async {
+  Future<void> upsert(UploadResumeCheckpoint checkpoint) => _serialize(() async {
     if (!checkpoint.hasValidStructure) {
       throw const FormatException('Некорректная контрольная точка загрузки.');
     }
@@ -69,12 +86,12 @@ class UploadResumeCheckpointStore {
     } else {
       items[index] = checkpoint;
     }
-    await save(items);
-  }
+    await _saveUnlocked(items);
+  });
 
-  Future<void> removeCheckpoint(String transferId) async {
+  Future<void> removeCheckpoint(String transferId) => _serialize(() async {
     final items = await load();
     items.removeWhere((item) => item.transferId == transferId);
-    await save(items);
-  }
+    await _saveUnlocked(items);
+  });
 }
