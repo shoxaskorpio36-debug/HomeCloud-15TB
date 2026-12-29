@@ -62,8 +62,9 @@ class UploadResumeCheckpoint {
   bool get hasValidStructure {
     final safeId = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
     final digest = RegExp(r'^[a-f0-9]{64}$');
-    final hasControlCharacters =
-        RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(finalFileName);
+    final hasControlCharacters = finalFileName.codeUnits.any(
+      (unit) => unit < 0x20 || unit == 0x7f,
+    );
     final safeFinalName = finalFileName.isNotEmpty &&
         finalFileName != '.' &&
         finalFileName != '..' &&
