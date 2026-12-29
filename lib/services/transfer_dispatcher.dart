@@ -96,14 +96,22 @@ class TransferDispatcher {
               .toSet();
           if (eligible.isEmpty) break;
 
-          final next = await queue.nextQueuedTask(eligibleIds: eligible);
-          if (next == null) break;
+          // Select and mark in one queue transaction. A higher-priority task
+          // without a registered executor must not block eligible work.
+          final runningTask = await queue.markNextRunning(
+            eligibleIds: eligible,
+          );
+          if (runningTask == null) break;
 
-          final executor = _executors[next.id];
-          if (executor == null) continue;
+          final executor = _executors[runningTask.id];
+          if (executor == null) {
+            // Defensive recovery: this should be impossible because eligible
+            // IDs are derived from the executor registry.
+            await queue.pause(runningTask.id);
+            continue;
+          }
 
-          final runningTask = await queue.markRunning(next.id);
-          _active.add(next.id);
+          _active.add(runningTask.id);
           unawaited(_execute(runningTask, executor));
         }
       } while (_pumpAgain);
