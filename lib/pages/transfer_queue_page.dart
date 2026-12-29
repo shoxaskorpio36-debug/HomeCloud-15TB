@@ -202,14 +202,17 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                         (task.status == TransferStatus.paused ||
                          task.status == TransferStatus.failed ||
                          task.status == TransferStatus.retrying ||
-                         task.status == TransferStatus.queued)) ...[
+                         task.status == TransferStatus.queued ||
+                         task.status == TransferStatus.completed)) ...[
                       const SizedBox(height: 10),
                       Align(
                         alignment: Alignment.centerRight,
                         child: FilledButton.tonalIcon(
                           onPressed: () => widget.onResume(task),
                           icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(_tr(context, 'Продолжить скачивание', 'Resume download')),
+                          label: Text(task.status == TransferStatus.completed
+                              ? _tr(context, 'Сохранить на телефон', 'Save to phone')
+                              : _tr(context, 'Продолжить скачивание', 'Resume download')),
                         ),
                       ),
                     ],
