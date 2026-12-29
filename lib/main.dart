@@ -676,6 +676,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
 
   Future<void> _loadDirectory({String? directory}) async {
     final requestId = ++_loadRequestId;
+    var loadedCachedSnapshot = false;
     final p = widget.profile;
     if (p == null) {
       if (mounted) setState(() {
@@ -693,6 +694,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       final cached = await cache.getListing(_listingCacheKey(p, target));
       if (!mounted || requestId != _loadRequestId) return;
       if (cached != null) {
+        loadedCachedSnapshot = true;
         setState(() {
           currentDirectory = target;
           entries = RemoteFileEntry.sortForDisplay(cached.entries);
@@ -738,8 +740,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
       if (!mounted || requestId != _loadRequestId) return;
       setState(() {
         error = e.toString().replaceFirst('Bad state: ', '');
-        // Preserve the last cached snapshot for read-only browsing, visibly stale.
-        showingCachedListing = entries.isNotEmpty;
+        // Only a snapshot loaded for this exact directory may be shown as stale.
+        showingCachedListing = loadedCachedSnapshot;
       });
     } finally {
       if (mounted && requestId == _loadRequestId) setState(() => loading = false);
@@ -907,6 +909,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
   }
 
   Future<void> _downloadEntry(RemoteFileEntry entry) async {
+    if (showingCachedListing) {
+      _showUploadMessage(_tr(context,
+        'Список устарел. Обновите его перед скачиванием.',
+        'This listing is stale. Refresh it before downloading.'));
+      return;
+    }
     final p = widget.profile;
     if (p == null || entry.isDirectory || downloadingPath != null) return;
     setState(() {
@@ -1081,6 +1089,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
 
   String _directoryLabel(BuildContext context) => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
   void _openFolder(RemoteFileEntry entry) {
+    if (showingCachedListing) {
+      _showUploadMessage(_tr(context,
+        'Список устарел. Обновите его перед переходом в папку.',
+        'This listing is stale. Refresh it before opening a folder.'));
+      return;
+    }
     if (entry.isDirectory) _loadDirectory(directory: entry.path);
   }
   void _goUp() {
