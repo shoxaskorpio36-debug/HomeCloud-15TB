@@ -16,10 +16,14 @@ String _tr(BuildContext context, String ru, String en) =>
 class TransferQueuePage extends StatefulWidget {
   final TransferQueueManager queue;
   final Future<void> Function(TransferTask task) onResume;
+  final Future<void> Function(TransferTask task) onPause;
+  final bool Function(TransferTask task) canPause;
   const TransferQueuePage({
     super.key,
     required this.queue,
     required this.onResume,
+    required this.onPause,
+    required this.canPause,
   });
 
   @override
@@ -213,6 +217,21 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                           label: Text(task.status == TransferStatus.completed
                               ? _tr(context, 'Сохранить на телефон', 'Save to phone')
                               : _tr(context, 'Продолжить скачивание', 'Resume download')),
+                        ),
+                      ),
+                    ],
+                    if (task.status == TransferStatus.running &&
+                        widget.canPause(task)) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            await widget.onPause(task);
+                            if (mounted) await _refresh();
+                          },
+                          icon: const Icon(Icons.pause_rounded),
+                          label: Text(_tr(context, 'Приостановить', 'Pause')),
                         ),
                       ),
                     ],
