@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homecloud15tb/services/resumable_download.dart';
+import 'package:homecloud15tb/services/transfer_control.dart';
 
 void main() {
   group('ResumableDownloadWriter', () {
@@ -346,6 +347,48 @@ void main() {
 
       expect(interruptionCount, 3);
       expect(observedOffsets, containsAll(<int>[0, 10, 20, 30]));
+      expect(await partial.readAsBytes(), remote);
+    });
+
+    test('honors pause after persisting the in-flight chunk and resumes', () async {
+      final remote = List<int>.generate(30, (i) => i + 1);
+      final control = TransferControl();
+      final readStarted = Completer<void>();
+      final releaseRead = Completer<void>();
+
+      final pausedDownload = ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 10,
+        control: control,
+        readRemote: ({required int offset, required int length}) async {
+          if (offset == 0) {
+            readStarted.complete();
+            await releaseRead.future;
+          }
+          return remote.sublist(offset, offset + length);
+        },
+      );
+
+      await readStarted.future;
+      control.requestPause();
+      releaseRead.complete();
+
+      await expectLater(pausedDownload, throwsA(isA<TransferPauseRequested>()));
+      expect(await partial.readAsBytes(), remote.sublist(0, 10));
+
+      final resumedOffsets = <int>[];
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 10,
+        readRemote: ({required int offset, required int length}) async {
+          resumedOffsets.add(offset);
+          return remote.sublist(offset, offset + length);
+        },
+      );
+
+      expect(resumedOffsets.first, 10);
       expect(await partial.readAsBytes(), remote);
     });
   });
