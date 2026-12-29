@@ -5,6 +5,7 @@ import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
 import 'models/remote_file_entry.dart';
 import 'services/resumable_download.dart';
+import 'services/transfer_control.dart';
 
 enum CloudProtocol { smb, webdav, sftp, ftp, ftps }
 
@@ -37,10 +38,17 @@ class CloudStorageService {
     int? expectedSizeBytes,
     String? resumeFilePath,
     void Function(int received, int? total)? onProgress,
+    TransferControl? control,
   }) async {
     if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
     final safeRemotePath = RemotePath.normalizeDirectory(remotePath);
     if (safeRemotePath.isEmpty) throw ArgumentError('Выберите файл для скачивания');
+    if (control != null && resumeFilePath == null) {
+      throw ArgumentError('Для безопасной приостановки требуется постоянный путь частичного файла.');
+    }
+    if (control != null && c.protocol != CloudProtocol.smb) {
+      throw UnsupportedError('Кооперативная приостановка пока поддерживается только для возобновляемой передачи SMB.');
+    }
     if (resumeFilePath != null) {
       if (c.protocol != CloudProtocol.smb) {
         throw UnsupportedError('Возобновление с места обрыва пока реализуется для SMB. Для этого протокола используйте обычное скачивание.');
@@ -48,6 +56,7 @@ class CloudStorageService {
       return _downloadSmbResumable(
         c, remotePath: safeRemotePath, partialPath: resumeFilePath,
         expectedSizeBytes: expectedSizeBytes, onProgress: onProgress,
+        control: control,
       );
     }
 
@@ -203,6 +212,7 @@ class CloudStorageService {
     required String partialPath,
     int? expectedSizeBytes,
     void Function(int received, int? total)? onProgress,
+    TransferControl? control,
   }) async {
     final partial = File(partialPath);
     final pool = await Smb2Pool.connect(
@@ -229,6 +239,7 @@ class CloudStorageService {
               remote.read(offset: offset, length: length)
                   .timeout(const Duration(minutes: 2)),
           onProgress: onProgress,
+          control: control,
         );
         // Detect a remote file whose size changed while the transfer was running.
         // Keep the local partial for inspection/retry; never modify the remote file.
