@@ -195,6 +195,7 @@ class CloudStorageService {
   Future<void> uploadNewFile(
     CloudConnection c, {
     required File localFile,
+    String? remoteFileName,
     required String remoteDirectory,
     void Function(int sent, int total)? onProgress,
   }) async {
@@ -219,9 +220,8 @@ class CloudStorageService {
         'проверки безопасной атомарной записи на сервере.',
       );
     }
-    final fileName = localFile.uri.pathSegments.isEmpty
-        ? ''
-        : Uri.decodeComponent(localFile.uri.pathSegments.last);
+    final fileName = remoteFileName ??
+        (localFile.uri.pathSegments.isEmpty ? '' : localFile.uri.pathSegments.last);
     final directory = RemotePath.normalizeDirectory(remoteDirectory);
     final remotePath = RemotePath.child(directory, fileName);
 
