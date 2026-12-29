@@ -37,6 +37,25 @@ void main() {
       expect(calls.first, (0, 32));
     });
 
+    test('rejects a local partial file shorter than the requested prefix', () async {
+      await partial.writeAsBytes([1, 2, 3]);
+      await expectLater(
+        ResumeIntegrity.hashLocalPrefix(partial, 4),
+        throwsStateError,
+      );
+    });
+
+    test('hashes only the requested local prefix', () async {
+      await partial.writeAsBytes([1, 2, 3, 4, 5]);
+      final prefixHash = await ResumeIntegrity.hashLocalPrefix(partial, 3);
+      final expectedHash = await ResumeIntegrity.hashLocalPrefix(
+        File('${directory.path}/expected.part')
+          ..writeAsBytesSync([1, 2, 3]),
+        3,
+      );
+      expect(prefixHash, expectedHash);
+    });
+
     test('rejects a partial prefix that differs from the remote file', () async {
       await partial.writeAsBytes([1, 2, 3, 4]);
       final matches = await ResumeIntegrity.localPrefixMatchesRemote(
