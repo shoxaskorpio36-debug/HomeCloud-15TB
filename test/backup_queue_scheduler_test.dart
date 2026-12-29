@@ -133,6 +133,47 @@ void main() {
     expect(tasks.map((task) => task.id).toSet(), hasLength(2));
   });
 
+  test('rejects two source files targeting the same remote name atomically', () async {
+    final queue = TransferQueueManager(store: _MemoryQueueStore());
+    final planner = BackupPlanner(manifest: _EmptyManifest());
+    final first = await planner.evaluate(
+      profileId: 'nas',
+      fingerprint: BackupFileFingerprint(
+        sourceId: 'photo:folder-a:1',
+        localPath: '/phone/DCIM/Camera/photo.jpg',
+        sha256: '1' * 64,
+        sizeBytes: 100,
+        lastModified: DateTime.utc(2026, 12, 29),
+      ),
+      remotePath: '/ignored/photo.jpg',
+    );
+    final second = await planner.evaluate(
+      profileId: 'nas',
+      fingerprint: BackupFileFingerprint(
+        sourceId: 'photo:folder-b:2',
+        localPath: '/phone/Pictures/Imported/photo.jpg',
+        sha256: '2' * 64,
+        sizeBytes: 200,
+        lastModified: DateTime.utc(2026, 12, 29),
+      ),
+      remotePath: '/ignored/photo.jpg',
+    );
+    final scheduler = BackupQueueScheduler(
+      queue: queue,
+      resolveKind: (_) => TransferKind.backupPhoto,
+    );
+
+    await expectLater(
+      scheduler.enqueueCandidates(
+        candidates: [first, second],
+        profileId: 'nas',
+        folderBinding: _binding('nas'),
+      ),
+      throwsArgumentError,
+    );
+    expect(await queue.list(), isEmpty);
+  });
+
   test('rejects non-backup task kinds', () async {
     final queue = TransferQueueManager(store: _MemoryQueueStore());
     final planner = BackupPlanner(manifest: _EmptyManifest());
