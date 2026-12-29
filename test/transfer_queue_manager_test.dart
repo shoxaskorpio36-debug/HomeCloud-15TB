@@ -26,7 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  TransferTask task({String id = 'task-1', int maxAttempts = 2}) {
+  TransferTask task({String id = 'task-1', int maxAttempts = 2, int totalBytes = 1000}) {
     final now = DateTime.utc(2026, 12, 29);
     return TransferTask(
       id: id,
@@ -36,7 +36,7 @@ void main() {
       fileName: 'file.jpg',
       kind: TransferKind.upload,
       status: TransferStatus.queued,
-      totalBytes: 1000,
+      totalBytes: totalBytes,
       createdAt: now,
       updatedAt: now,
       maxAttempts: maxAttempts,
@@ -175,6 +175,46 @@ void main() {
       expect(current.status, TransferStatus.running);
       expect(current.transferredBytes, (index + 1) * 50);
     }
+  });
+
+
+
+  test('queue selects smaller known files first and unknown sizes last', () async {
+    final manager = TransferQueueManager(store: _MemoryTransferQueueStore());
+    final now = DateTime.utc(2026, 12, 29);
+    await manager.enqueue(task(id: 'large', totalBytes: 9000));
+    await manager.enqueue(task(id: 'unknown', totalBytes: 0));
+    await manager.enqueue(task(id: 'small', totalBytes: 100));
+    await manager.enqueue(task(id: 'medium', totalBytes: 1000));
+
+    expect((await manager.nextQueuedTask())?.id, 'small');
+    await manager.markRunning('small');
+    expect((await manager.nextQueuedTask())?.id, 'medium');
+    await manager.markRunning('medium');
+    expect((await manager.nextQueuedTask())?.id, 'large');
+    await manager.markRunning('large');
+    expect((await manager.nextQueuedTask())?.id, 'unknown');
+  });
+
+  test('manager never allows more than five active transfers', () async {
+    final manager = TransferQueueManager(store: _MemoryTransferQueueStore());
+    for (var index = 1; index <= 6; index++) {
+      await manager.enqueue(task(
+        id: 'limited-$index',
+        totalBytes: index * 100,
+      ));
+    }
+
+    for (var index = 1; index <= 5; index++) {
+      await manager.markRunning('limited-$index');
+    }
+
+    expect(await manager.runningCount(), 5);
+    await expectLater(
+      manager.markRunning('limited-6'),
+      throwsStateError,
+    );
+    expect(await manager.runningCount(), 5);
   });
 
 
