@@ -222,7 +222,7 @@ class CloudStorageService {
         if (expectedSizeBytes != null && remoteSize != expectedSizeBytes) {
           throw StateError('Размер исходного файла изменился. Возобновление остановлено для защиты от повреждения.');
         }
-        return ResumableDownloadWriter.download(
+        return await ResumableDownloadWriter.download(
           partialFile: partial,
           remoteSize: remoteSize,
           readRemote: ({required int offset, required int length}) =>
