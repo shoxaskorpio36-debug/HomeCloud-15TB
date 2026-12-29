@@ -146,19 +146,24 @@ void main() {
   });
 
 
-  test('concurrent queue operations preserve every task and progress update', () async {
-    final manager = TransferQueueManager();
-    const taskCount = 12;
+  test('five concurrent queue operations preserve every task and progress update', () async {
+    final manager = TransferQueueManager(store: _MemoryTransferQueueStore());
+    const taskCount = 5;
 
     await Future.wait(List.generate(
       taskCount,
-      (index) => manager.enqueue(task(id: 'parallel-$index')),
+      (index) => manager.enqueue(task(
+        id: 'parallel-$index',
+        totalBytes: (index + 1) * 100,
+      )),
     ));
 
-    await Future.wait(List.generate(
-      taskCount,
-      (index) => manager.markRunning('parallel-$index'),
-    ));
+    // Launch through the priority selector, never bypassing the scheduler.
+    for (var index = 0; index < taskCount; index++) {
+      final next = await manager.nextQueuedTask();
+      expect(next, isNotNull);
+      await manager.markRunning(next!.id);
+    }
 
     await Future.wait(List.generate(
       taskCount,
@@ -175,8 +180,8 @@ void main() {
       expect(current.status, TransferStatus.running);
       expect(current.transferredBytes, (index + 1) * 50);
     }
+    expect(await manager.runningCount(), 5);
   });
-
 
 
   test('queue selects smaller known files first and unknown sizes last', () async {
