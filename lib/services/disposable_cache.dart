@@ -84,7 +84,7 @@ class DisposableCache {
             now.difference(fetchedAt) >= listingTtl,
       );
     } on FormatException {
-      await file.delete();
+      await _deleteBestEffort(file);
       return null;
     } on TypeError {
       await _deleteBestEffort(file);
