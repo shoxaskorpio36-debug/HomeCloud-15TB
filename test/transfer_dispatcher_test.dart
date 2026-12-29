@@ -5,6 +5,7 @@ import 'package:homecloud15tb/models/transfer_task.dart';
 import 'package:homecloud15tb/services/transfer_dispatcher.dart';
 import 'package:homecloud15tb/services/transfer_queue_manager.dart';
 import 'package:homecloud15tb/services/transfer_queue_store.dart';
+import 'package:homecloud15tb/services/transfer_control.dart';
 
 class _MemoryStore extends TransferQueueStore {
   List<TransferTask> tasks = [];
@@ -366,6 +367,80 @@ void main() {
     }
     await Future.wait([...blockerFutures, large, small]);
     expect(await queue.runningCount(), 0);
+  });
+
+
+  test('controlled executor pauses after checkpoint, frees slot and resumes progress', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = Completer<void>();
+    final allowCheckpoint = Completer<void>();
+    var resumeOffset = -1;
+
+    final transfer = dispatcher.submitControlled(
+      _task('cooperative'),
+      execute: (task, report, control) async {
+        if (task.transferredBytes == 0) {
+          started.complete();
+          await allowCheckpoint.future;
+          await report(40);
+          control.throwIfPauseRequested();
+        } else {
+          resumeOffset = task.transferredBytes;
+          await report(100);
+        }
+      },
+    );
+
+    await started.future.timeout(const Duration(seconds: 3));
+    final pauseFuture = dispatcher.pause('cooperative');
+    allowCheckpoint.complete();
+    await pauseFuture;
+    await transfer;
+
+    final paused = (await queue.list()).single;
+    expect(paused.status, TransferStatus.paused);
+    expect(paused.transferredBytes, 40);
+    expect(dispatcher.activeExecutors, 0);
+    expect(await queue.runningCount(), 0);
+
+    final queued = await queue.retry('cooperative');
+    expect(queued.transferredBytes, 40);
+    await dispatcher.attachControlled(
+      'cooperative',
+      execute: (task, report, control) async {
+        resumeOffset = task.transferredBytes;
+        await report(100);
+      },
+    );
+    final completed = (await queue.list()).single;
+    expect(resumeOffset, 40);
+    expect(completed.status, TransferStatus.completed);
+    expect(completed.transferredBytes, 100);
+  });
+
+  test('non-cooperative executor is not falsely marked paused on timeout', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final transfer = dispatcher.submitControlled(
+      _task('ignores-pause'),
+      execute: (task, report, control) async {
+        started.complete();
+        await gate.future;
+      },
+    );
+    await started.future.timeout(const Duration(seconds: 3));
+    await expectLater(
+      dispatcher.pause('ignores-pause', timeout: const Duration(milliseconds: 20)),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect((await queue.list()).single.status, TransferStatus.running);
+    expect(dispatcher.activeExecutors, 1);
+    gate.complete();
+    await transfer;
+    expect((await queue.list()).single.status, TransferStatus.completed);
   });
 
 }
