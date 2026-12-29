@@ -5,6 +5,7 @@ import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
 import 'models/remote_file_entry.dart';
 import 'services/resume_integrity.dart';
+import 'services/resumable_download.dart';
 
 enum CloudProtocol { smb, webdav, sftp, ftp, ftps }
 
@@ -205,9 +206,6 @@ class CloudStorageService {
     void Function(int received, int? total)? onProgress,
   }) async {
     final partial = File(partialPath);
-    await partial.parent.create(recursive: true);
-    if (!await partial.exists()) await partial.create(exclusive: true);
-
     final pool = await Smb2Pool.connect(
       host: c.host.trim(),
       share: c.path.trim(),
@@ -225,68 +223,14 @@ class CloudStorageService {
         if (expectedSizeBytes != null && remoteSize != expectedSizeBytes) {
           throw StateError('Размер исходного файла изменился. Возобновление остановлено для защиты от повреждения.');
         }
-
-        var offset = await partial.length();
-        if (offset > remoteSize) {
-          final reset = await partial.open(mode: FileMode.write);
-          await reset.close();
-          offset = 0;
-        }
-
-        if (offset > 0) {
-          final localHash = await _hashLocalPrefix(partial, offset);
-          final remoteHash = await _hashSmbPrefix(remote, offset);
-          if (localHash != remoteHash) {
-            // This deterministic partial belongs to this Home Cloud transfer.
-            // Reset only this app-owned local partial; never touch remote data.
-            final reset = await partial.open(mode: FileMode.write);
-            await reset.close();
-            offset = 0;
-          }
-        }
-
-        onProgress?.call(offset, remoteSize);
-        final output = await partial.open(mode: FileMode.append);
-        try {
-          var position = offset;
-          const chunkSize = 1024 * 1024;
-          while (position < remoteSize) {
-            final remaining = remoteSize - position;
-            final requestedLength =
-                remaining < chunkSize ? remaining : chunkSize;
-            final bytes = await remote.read(
-              offset: position,
-              length: requestedLength,
-            ).timeout(const Duration(minutes: 2));
-            if (bytes.isEmpty) {
-              throw StateError('SMB-передача остановилась до получения полного файла.');
-            }
-            if (bytes.length > requestedLength) {
-              throw StateError('SMB-сервер вернул больше данных, чем запрошено. Частичная копия сохранена; результат не принят.');
-            }
-            await output.writeFrom(bytes);
-            position = (position + bytes.length.toInt()).toInt();
-            await output.flush();
-            onProgress?.call(position, remoteSize);
-          }
-        } finally {
-          await output.close();
-        }
-
-        final actualSize = await partial.length();
-        if (actualSize != remoteSize) {
-          throw StateError('Размер временного файла не совпадает с размером исходного. Частичная копия сохранена для продолжения.');
-        }
-
-        // Re-hash the complete file through the same still-open SMB handle.
-        // This catches in-place remote changes that happen after the initial
-        // prefix check but before the last chunk was received.
-        final localFullHash = await _hashLocalPrefix(partial, remoteSize);
-        final remoteFullHash = await _hashSmbPrefix(remote, remoteSize);
-        if (localFullHash != remoteFullHash) {
-          throw StateError('Исходный файл изменился во время скачивания или данные не совпали. Результат не принят; повторите передачу.');
-        }
-        return partial;
+        return ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remoteSize,
+          readRemote: ({required int offset, required int length}) =>
+              remote.read(offset: offset, length: length)
+                  .timeout(const Duration(minutes: 2)),
+          onProgress: onProgress,
+        );
       } finally {
         await remote.close();
       }
