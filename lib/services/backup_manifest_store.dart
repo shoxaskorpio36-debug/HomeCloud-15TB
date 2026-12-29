@@ -138,13 +138,16 @@ class BackupManifestStore implements BackupManifestRepository {
 
   static bool _isSafeRemoteFilePath(String value) {
     final path = value.trim();
-    final segments = path.split('/').where((segment) => segment.isNotEmpty);
+    final isAbsolute = path.startsWith('/');
+    final relativePart = isAbsolute ? path.substring(1) : path;
+    final segments = relativePart.split('/');
     return path.isNotEmpty &&
+        path == value &&
         !path.contains(String.fromCharCode(92)) &&
         !path.codeUnits.any((unit) => unit < 32 || unit == 127) &&
-        !path.endsWith('/') &&
-        segments.isNotEmpty &&
-        !segments.any((segment) => segment == '.' || segment == '..');
+        relativePart.isNotEmpty &&
+        !segments.any((segment) =>
+            segment.isEmpty || segment == '.' || segment == '..');
   }
 
   static void _validate(
