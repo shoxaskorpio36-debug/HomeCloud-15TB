@@ -34,13 +34,13 @@ class BackupQueueScheduler {
   Future<BackupQueueResult> enqueueCandidates({
     required Iterable<BackupPlanItem> candidates,
     required String profileId,
-    BackupFolderBinding? folderBinding,
+    required BackupFolderBinding folderBinding,
   }) async {
     if (profileId.trim().isEmpty) {
       throw ArgumentError.value(profileId, 'profileId', 'Профиль обязателен.');
     }
 
-    if (folderBinding != null && folderBinding.profileId != profileId) {
+    if (folderBinding.profileId != profileId) {
       throw ArgumentError('Привязка папок относится к другому профилю хранилища.');
     }
 
@@ -58,12 +58,10 @@ class BackupQueueScheduler {
       }
 
       final fingerprint = item.fingerprint;
-      final remotePath = folderBinding == null
-          ? item.remotePath
-          : folderBinding.pathForCategory(
-              _categoryForKind(kind),
-              p.basename(fingerprint.localPath),
-            );
+      final remotePath = folderBinding.pathForCategory(
+        _categoryForKind(kind),
+        p.basename(fingerprint.localPath),
+      );
       final id = sha256.convert([
         profileId,
         fingerprint.sourceId,
