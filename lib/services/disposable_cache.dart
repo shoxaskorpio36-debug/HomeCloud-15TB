@@ -103,6 +103,11 @@ class DisposableCache {
   Future<List<int>?> getThumbnail(String key) async {
     final file = File(p.join(_thumbnails.path, _key(key)));
     if (!await file.exists()) return null;
+    final length = await file.length();
+    if (length == 0 || length > maxThumbnailBytes) {
+      await file.delete();
+      return null;
+    }
     final bytes = await file.readAsBytes();
     await file.setLastModified(_clock());
     return bytes;
@@ -148,7 +153,8 @@ class DisposableCache {
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.${identityHashCode(bytes)}.tmp',
     );
     await temp.writeAsBytes(bytes, flush: true);
-    if (await target.exists()) await target.delete();
+    // On Android/Linux rename replaces the target atomically, avoiding a
+    // window where readers observe a missing cache entry.
     await temp.rename(target.path);
   }
 }
