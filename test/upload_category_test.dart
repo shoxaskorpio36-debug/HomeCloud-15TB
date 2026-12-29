@@ -31,7 +31,7 @@ void main() {
       expect(CloudStorageService.isSafeRemoteFileName('..'), isFalse);
       expect(CloudStorageService.isSafeRemoteFileName('../secret.txt'), isFalse);
       expect(CloudStorageService.isSafeRemoteFileName(r'folder\\secret.txt'), isFalse);
-      expect(CloudStorageService.isSafeRemoteFileName('bad\\u0000name.txt'), isFalse);
+      expect(CloudStorageService.isSafeRemoteFileName('bad\u0000name.txt'), isFalse);
     });
 
     test('SMB safe exclusive upload size is limited to 1 MiB', () {
