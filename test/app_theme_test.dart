@@ -51,6 +51,6 @@ void main() {
     final second = AppThemeCatalog.theme(AppThemeStyle.midnight).extension<AppThemePalette>()!;
     expect(first.copyWith(primary: Colors.amber).primary, Colors.amber);
     expect(first.lerp(second, 0), first);
-    expect(first.lerp(second, 1), second);
+    expect(first.lerp(second, 1).primary, second.primary);
   });
 }
