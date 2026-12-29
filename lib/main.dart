@@ -448,29 +448,41 @@ class _FileManagerPageState extends State<FileManagerPage> {
     final p = widget.profile;
     if (p == null || uploading || downloadingPath != null) return;
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      allowMultiple: false,
-      withData: false,
-    );
-    if (picked == null || picked.files.isEmpty) return;
-    final selected = picked.files.single;
-    final localPath = selected.path;
-    if (localPath == null || localPath.isEmpty) {
+    final selected = await FilePicker.pickFile(type: FileType.any);
+    if (!mounted || selected == null) return;
+    final selectedSize = await selected.length();
+    if (selectedSize == null) {
       _showUploadMessage(_tr(context,
-        'Не удалось получить путь к выбранному файлу.',
-        'Could not access the selected file path.'));
+        'Не удалось определить размер выбранного файла.',
+        'Could not determine the selected file size.'));
+      return;
+    }
+    if (!CloudStorageService.canSafelyUploadSize(selectedSize)) {
+      _showUploadMessage(_tr(context,
+        'Сейчас безопасно разрешены только файлы до 1 МиБ. Большие файлы пока заблокированы.',
+        'Only files up to 1 MiB are currently allowed safely. Larger files are blocked for now.'));
       return;
     }
 
     setState(() {
       uploading = true;
       uploadSent = 0;
-      uploadTotal = selected.size;
+      uploadTotal = selectedSize;
     });
 
+    File? stagedFile;
     try {
-      final localFile = File(localPath);
+      File? localFile = selected.path == null ? null : File(selected.path!);
+      if (localFile == null || !await localFile.exists()) {
+        final tempDirectory = await getTemporaryDirectory();
+        final safeName = selected.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+        stagedFile = File('${tempDirectory.path}/homecloud-upload-${DateTime.now().microsecondsSinceEpoch}-$safeName');
+        final output = stagedFile.openWrite();
+        await output.addStream(selected.readAsByteStream());
+        await output.flush();
+        await output.close();
+        localFile = stagedFile;
+      }
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
         throw StateError(_tr(context,
@@ -516,6 +528,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       await _service.uploadNewFile(
         connection,
         localFile: localFile,
+        remoteFileName: selected.name,
         remoteDirectory: targetFolder.path,
         onProgress: (sent, total) {
           if (!mounted) return;
@@ -535,6 +548,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
       if (!mounted) return;
       _showUploadMessage('${_tr(context, 'Загрузка не выполнена: ', 'Upload failed: ')}${e.toString().replaceFirst('Bad state: ', '')}');
     } finally {
+      if (stagedFile != null && await stagedFile.exists()) {
+        await stagedFile.delete();
+      }
       if (mounted) {
         setState(() {
           uploading = false;
