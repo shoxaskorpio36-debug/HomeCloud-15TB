@@ -5,7 +5,6 @@ import 'package:homecloud15tb/models/transfer_task.dart';
 import 'package:homecloud15tb/services/transfer_dispatcher.dart';
 import 'package:homecloud15tb/services/transfer_queue_manager.dart';
 import 'package:homecloud15tb/services/transfer_queue_store.dart';
-import 'package:homecloud15tb/services/transfer_control.dart';
 
 class _MemoryStore extends TransferQueueStore {
   List<TransferTask> tasks = [];
