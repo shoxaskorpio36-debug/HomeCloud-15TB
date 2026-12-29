@@ -4,7 +4,6 @@ import 'package:dart_smb2/dart_smb2.dart';
 import 'package:ftpconnect/ftpconnect.dart';
 import 'package:webdav_plus/webdav_plus.dart';
 import 'models/remote_file_entry.dart';
-import 'services/resume_integrity.dart';
 import 'services/resumable_download.dart';
 
 enum CloudProtocol { smb, webdav, sftp, ftp, ftps }
@@ -238,18 +237,6 @@ class CloudStorageService {
       await pool.disconnect();
     }
   }
-
-  Future<String> _hashLocalPrefix(File file, int length) =>
-      ResumeIntegrity.hashLocalPrefix(file, length);
-
-  Future<String> _hashSmbPrefix(dynamic remote, int length) =>
-      ResumeIntegrity.hashRemotePrefix(
-        ( {required int offset, required int length}) => remote.read(
-          offset: offset,
-          length: length,
-        ).timeout(const Duration(minutes: 2)),
-        length,
-      );
 
   /// The SMB library guarantees exclusive creation for uploads up to 1 MiB.
   /// Its documentation warns that concurrent large uploads can race during
