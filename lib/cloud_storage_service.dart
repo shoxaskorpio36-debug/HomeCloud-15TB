@@ -320,7 +320,7 @@ class CloudStorageService {
         throw StateError('Не удалось проверить уже скачанную часть файла.');
       }
       converter.add(bytes);
-      position += bytes.length.toInt();
+      position = (position + bytes.length.toInt()).toInt();
     }
     converter.close();
     return sink.digest.toString();
