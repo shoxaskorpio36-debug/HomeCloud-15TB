@@ -268,7 +268,7 @@ void main() {
 
     test('resumes correctly after multiple consecutive network interruptions', () async {
       final remote = List<int>.generate(53, (i) => (i * 7) % 256);
-      final failedOffsets = <int>{10, 20, 35};
+      final failedOffsets = <int>{10, 20, 30};
       final observedOffsets = <int>[];
       var interruptionCount = 0;
 
