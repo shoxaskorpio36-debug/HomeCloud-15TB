@@ -110,17 +110,7 @@ class TransferQueueManager {
     final pending = tasks.where((item) =>
       item.status == TransferStatus.queued ||
       item.status == TransferStatus.retrying
-    ).toList()..sort((a, b) {
-      final aUnknown = a.totalBytes <= 0;
-      final bUnknown = b.totalBytes <= 0;
-      if (aUnknown != bUnknown) return aUnknown ? 1 : -1;
-      if (!aUnknown) {
-        final sizeOrder = a.totalBytes.compareTo(b.totalBytes);
-        if (sizeOrder != 0) return sizeOrder;
-      }
-      final createdOrder = a.createdAt.compareTo(b.createdAt);
-      return createdOrder != 0 ? createdOrder : a.id.compareTo(b.id);
-    });
+    ).toList()..sort(_comparePending);
     if (pending.isNotEmpty && pending.first.id != id) {
       throw StateError('Сначала должна запускаться задача с меньшим размером файла.');
     }
