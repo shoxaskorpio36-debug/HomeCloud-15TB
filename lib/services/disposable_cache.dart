@@ -1,0 +1,165 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+
+import '../models/remote_file_entry.dart';
+
+/// Disposable cache only. Its directory is isolated from durable app state,
+/// downloaded files and transfer partials.
+class DisposableCache {
+  DisposableCache({
+    required Directory cacheDirectory,
+    this.listingTtl = const Duration(minutes: 5),
+    this.maxThumbnailBytes = 64 * 1024 * 1024,
+    DateTime Function()? clock,
+  }) : _root = cacheDirectory,
+       _clock = clock ?? DateTime.now {
+    if (listingTtl.isNegative || maxThumbnailBytes < 0) {
+      throw ArgumentError('Invalid disposable cache limits.');
+    }
+  }
+
+  final Directory _root;
+  final Duration listingTtl;
+  final int maxThumbnailBytes;
+  final DateTime Function() _clock;
+
+  Directory get _listings => Directory(p.join(_root.path, 'listings'));
+  Directory get _thumbnails => Directory(p.join(_root.path, 'thumbnails'));
+
+  Future<void> initialize() async {
+    await _listings.create(recursive: true);
+    await _thumbnails.create(recursive: true);
+  }
+
+  String _key(String value) => sha256.convert(utf8.encode(value)).toString();
+
+  Future<void> putListing(
+    String key,
+    Iterable<RemoteFileEntry> entries,
+  ) async {
+    await initialize();
+    final payload = <String, Object?>{
+      'fetched_at': _clock().toUtc().toIso8601String(),
+      'entries': entries.map((entry) => {
+        'name': entry.name,
+        'path': entry.path,
+        'is_directory': entry.isDirectory,
+        'size_bytes': entry.sizeBytes,
+        'modified_at': entry.modifiedAt?.toUtc().toIso8601String(),
+      }).toList(),
+    };
+    await _writeAtomically(
+      File(p.join(_listings.path, '${_key(key)}.json')),
+      utf8.encode(jsonEncode(payload)),
+    );
+  }
+
+  Future<CachedListing?> getListing(String key) async {
+    final file = File(p.join(_listings.path, '${_key(key)}.json'));
+    if (!await file.exists()) return null;
+    try {
+      final decoded = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final fetchedAt = DateTime.parse(decoded['fetched_at'] as String).toUtc();
+      final rawEntries = decoded['entries'] as List<dynamic>;
+      final entries = rawEntries.map((raw) {
+        final item = raw as Map<String, dynamic>;
+        return RemoteFileEntry(
+          name: item['name'] as String,
+          path: item['path'] as String,
+          isDirectory: item['is_directory'] as bool,
+          sizeBytes: item['size_bytes'] as int?,
+          modifiedAt: item['modified_at'] == null
+              ? null
+              : DateTime.parse(item['modified_at'] as String),
+        );
+      }).toList(growable: false);
+      return CachedListing(
+        entries: List.unmodifiable(entries),
+        fetchedAt: fetchedAt,
+        isStale: _clock().toUtc().difference(fetchedAt) > listingTtl,
+      );
+    } on FormatException {
+      await file.delete();
+      return null;
+    } on TypeError {
+      await file.delete();
+      return null;
+    }
+  }
+
+  Future<void> putThumbnail(String key, List<int> bytes) async {
+    if (maxThumbnailBytes == 0 || bytes.isEmpty || bytes.length > maxThumbnailBytes) {
+      return;
+    }
+    await initialize();
+    final file = File(p.join(_thumbnails.path, _key(key)));
+    await _writeAtomically(file, bytes);
+    await _trimThumbnails();
+  }
+
+  Future<List<int>?> getThumbnail(String key) async {
+    final file = File(p.join(_thumbnails.path, _key(key)));
+    if (!await file.exists()) return null;
+    final bytes = await file.readAsBytes();
+    await file.setLastModified(_clock());
+    return bytes;
+  }
+
+  Future<int> thumbnailBytesUsed() async {
+    if (!await _thumbnails.exists()) return 0;
+    var total = 0;
+    await for (final entity in _thumbnails.list(followLinks: false)) {
+      if (entity is File) total += await entity.length();
+    }
+    return total;
+  }
+
+  Future<void> _trimThumbnails() async {
+    final files = <File>[];
+    if (await _thumbnails.exists()) {
+      await for (final entity in _thumbnails.list(followLinks: false)) {
+        if (entity is File && !entity.path.endsWith('.tmp')) files.add(entity);
+      }
+    }
+    final records = <({File file, DateTime touched, int size})>[];
+    for (final file in files) {
+      records.add((
+        file: file,
+        touched: await file.lastModified(),
+        size: await file.length(),
+      ));
+    }
+    records.sort((a, b) => a.touched.compareTo(b.touched));
+    var total = records.fold<int>(0, (sum, item) => sum + item.size);
+    for (final item in records) {
+      if (total <= maxThumbnailBytes) break;
+      await item.file.delete();
+      total = math.max(0, total - item.size);
+    }
+  }
+
+  Future<void> _writeAtomically(File target, List<int> bytes) async {
+    await target.parent.create(recursive: true);
+    final temp = File('${target.path}.tmp');
+    if (await temp.exists()) await temp.delete();
+    await temp.writeAsBytes(bytes, flush: true);
+    if (await target.exists()) await target.delete();
+    await temp.rename(target.path);
+  }
+}
+
+class CachedListing {
+  const CachedListing({
+    required this.entries,
+    required this.fetchedAt,
+    required this.isStale,
+  });
+
+  final List<RemoteFileEntry> entries;
+  final DateTime fetchedAt;
+  final bool isStale;
+}
