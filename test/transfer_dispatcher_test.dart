@@ -280,4 +280,31 @@ void main() {
     expect((await queue.list()).single.status, TransferStatus.queued);
   });
 
+
+  test('dispatcher can attach to a persisted retrying task and preserve progress', () async {
+    final store = _MemoryStore();
+    final queued = _task('retrying-saved').copyWith(
+      status: TransferStatus.retrying,
+      transferredBytes: 40,
+      attempts: 1,
+    );
+    store.tasks = [queued];
+    final queue = TransferQueueManager(store: store);
+    final dispatcher = TransferDispatcher(queue: queue);
+    final attached = dispatcher.attach(
+      queued.id,
+      execute: (task, report) async {
+        expect(task.transferredBytes, 40);
+        await report(75);
+      },
+    );
+
+    await attached;
+    final completed = (await queue.list()).single;
+    expect(completed.status, TransferStatus.completed);
+    expect(completed.transferredBytes, 100);
+    expect(completed.attempts, 2);
+    expect(store.tasks, hasLength(1));
+  });
+
 }
