@@ -27,23 +27,6 @@ class _MemoryStore extends TransferQueueStore {
     tasks.removeWhere((task) => task.id == id);
   }
 
-  test('scheduler storage failure releases unstarted task for safe reattachment', () async {
-    final store = _MemoryStore();
-    final queue = TransferQueueManager(store: store);
-    await queue.enqueue(_task('storage-failure'));
-    final dispatcher = TransferDispatcher(queue: queue);
-    store.failNextSave = true;
-
-    final attached = dispatcher.attach(
-      'storage-failure',
-      execute: (task, report) async {},
-    );
-
-    await expectLater(attached, throwsStateError);
-    expect(dispatcher.activeExecutors, 0);
-    expect((await queue.list()).single.status, TransferStatus.queued);
-  });
-
 }
 
 TransferTask _task(
@@ -251,4 +234,21 @@ void main() {
     expect(executions, 1);
     expect((await queue.list()).single.status, TransferStatus.completed);
   });
+  test('scheduler storage failure releases unstarted task for safe reattachment', () async {
+    final store = _MemoryStore();
+    final queue = TransferQueueManager(store: store);
+    await queue.enqueue(_task('storage-failure'));
+    final dispatcher = TransferDispatcher(queue: queue);
+    store.failNextSave = true;
+
+    final attached = dispatcher.attach(
+      'storage-failure',
+      execute: (task, report) async {},
+    );
+
+    await expectLater(attached, throwsStateError);
+    expect(dispatcher.activeExecutors, 0);
+    expect((await queue.list()).single.status, TransferStatus.queued);
+  });
+
 }
