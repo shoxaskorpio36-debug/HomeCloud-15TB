@@ -20,9 +20,13 @@ class TransferQueueStore {
           .map(TransferTask.fromJson)
           .toList()
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    } on Object {
-      // Preserve app availability if a previous/corrupt queue payload exists.
-      return <TransferTask>[];
+    } on Object catch (error) {
+      // Never reinterpret a corrupt persisted queue as an empty queue: a later
+      // save could otherwise overwrite recoverable task metadata.
+      throw StateError(
+        'Не удалось прочитать сохранённую очередь передач; '
+        'исходные данные оставлены без изменений: $error',
+      );
     }
   }
 
