@@ -105,6 +105,30 @@ void main() {
     expect(await cache.getListing('profile-b|/Photos'), isNull);
   });
 
+  test('listing cache has a bounded LRU entry count', () async {
+    cache = DisposableCache(
+      cacheDirectory: root,
+      maxListingEntries: 2,
+      clock: () => now,
+    );
+    Future<void> put(String key) => cache.putListing(key, [
+      RemoteFileEntry(name: '$key.txt', path: '$key.txt', isDirectory: false),
+    ]);
+
+    await put('first');
+    now = now.add(const Duration(seconds: 1));
+    await put('second');
+    now = now.add(const Duration(seconds: 1));
+    expect(await cache.getListing('first'), isNotNull); // Refresh first's LRU age.
+    now = now.add(const Duration(seconds: 1));
+    await put('third');
+
+    expect(await cache.getListing('first'), isNotNull);
+    expect(await cache.getListing('second'), isNull);
+    expect(await cache.getListing('third'), isNotNull);
+    expect(Directory('${root.path}/listings').listSync().whereType<File>().length, 2);
+  });
+
   test('thumbnail cache evicts the least recently used entry', () async {
     cache = DisposableCache(
       cacheDirectory: root,
