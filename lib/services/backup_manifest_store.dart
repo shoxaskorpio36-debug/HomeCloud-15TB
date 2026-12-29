@@ -135,6 +135,18 @@ class BackupManifestStore implements BackupManifestRepository {
 
   Future<void> close() => _database.close();
 
+
+  static bool _isSafeRemoteFilePath(String value) {
+    final path = value.trim();
+    final segments = path.split('/').where((segment) => segment.isNotEmpty);
+    return path.isNotEmpty &&
+        !path.contains(String.fromCharCode(92)) &&
+        !path.codeUnits.any((unit) => unit < 32 || unit == 127) &&
+        !path.endsWith('/') &&
+        segments.isNotEmpty &&
+        !segments.any((segment) => segment == '.' || segment == '..');
+  }
+
   static void _validate(
     String profileId,
     String sourceId,
@@ -144,7 +156,7 @@ class BackupManifestStore implements BackupManifestRepository {
   ) {
     if (profileId.trim().isEmpty ||
         sourceId.trim().isEmpty ||
-        remotePath.trim().isEmpty) {
+        !_isSafeRemoteFilePath(remotePath)) {
       throw ArgumentError(
         'Идентификатор профиля, источника и путь назначения обязательны.',
       );
