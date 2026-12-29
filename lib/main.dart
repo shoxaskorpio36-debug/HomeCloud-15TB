@@ -1133,121 +1133,122 @@ class _FileManagerPageState extends State<FileManagerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppThemePalette>()!;
     final p = widget.profile;
     final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
     final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
     final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];
     final documentFolder = UploadCategoryClassifier.classify('sample.pdf').folderNames[categoryNameIndex];
     return Stack(children: [
-      const Positioned(top: -100, right: -110, child: _GlowOrb(color: _purple, size: 250)),
-      const Positioned(bottom: 80, left: -150, child: _GlowOrb(color: _cyan, size: 250)),
+      Positioned(top: -100, right: -110, child: _GlowOrb(color: palette.secondary, size: 250)),
+      Positioned(bottom: 80, left: -150, child: _GlowOrb(color: palette.primary, size: 250)),
       ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 28), children: [
         Row(children: [
-          const Icon(Icons.folder_special_rounded, color: _cyan, size: 30),
+          Icon(Icons.folder_special_rounded, color: palette.primary, size: 30),
           const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_tr(context, 'Файловый менеджер', 'File manager'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            Text(_tr(context, 'БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', 'SECURE STORAGE ACCESS'), style: const TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.1)),
+            Text(_tr(context, 'Файловый менеджер', 'File manager'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Text(_tr(context, 'БЕЗОПАСНЫЙ ДОСТУП К ХРАНИЛИЩУ', 'SECURE STORAGE ACCESS'), style: TextStyle(color: palette.muted, fontSize: 9, letterSpacing: 1.1)),
           ])),
           IconButton(
             tooltip: _tr(context, 'Обновить список', 'Refresh list'),
             onPressed: loading || p == null ? null : () => _loadDirectory(),
-            icon: const Icon(Icons.refresh_rounded, color: _cyan),
+            icon: Icon(Icons.refresh_rounded, color: palette.primary),
           ),
         ]),
         const SizedBox(height: 17),
         _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.storage_rounded, color: _cyan, size: 25),
+            Icon(Icons.storage_rounded, color: palette.primary, size: 25),
             const SizedBox(width: 10),
             Expanded(child: Text(p?.name ?? _tr(context, 'Хранилище не выбрано', 'No storage selected'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
             if (loading) const SizedBox(width: 18, height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: _cyan)),
+              child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary)),
           ]),
           const SizedBox(height: 5),
           Text(p == null ? _tr(context, 'Добавьте сетевое подключение в настройках.', 'Add a network connection in Settings.')
               : '${p.protocol.label}  •  ${p.host}:${p.port}',
-            style: const TextStyle(color: _muted, fontSize: 12)),
+            style: TextStyle(color: palette.muted, fontSize: 12)),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
             decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _cyan.withValues(alpha: .25))),
+              border: Border.all(color: palette.primary.withValues(alpha: .25))),
             child: Row(children: [
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: _tr(context, 'На уровень выше', 'Go up one level'),
                 onPressed: loading || currentDirectory.isEmpty ? null : _goUp,
-                icon: const Icon(Icons.arrow_back_rounded, color: _cyan, size: 19),
+                icon: Icon(Icons.arrow_back_rounded, color: palette.primary, size: 19),
               ),
               const SizedBox(width: 5),
-              const Icon(Icons.folder_open_rounded, color: _cyan, size: 18),
+              Icon(Icons.folder_open_rounded, color: palette.primary, size: 18),
               const SizedBox(width: 8),
               Expanded(child: Text(_directoryLabel(context), maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                style: TextStyle(color: Colors.white70, fontSize: 12))),
             ]),
           ),
         ])),
         const SizedBox(height: 16),
         if (showingCachedListing)
           _NeonPanel(child: Row(children: [
-            const Icon(Icons.history_rounded, color: Colors.orangeAccent),
+            Icon(Icons.history_rounded, color: Colors.orangeAccent),
             const SizedBox(width: 9),
             Expanded(child: Text(
               _tr(context,
                 'Показан сохранённый список. Он может не отражать текущее состояние диска.',
                 'Showing a cached listing. It may not reflect the current state of the drive.'),
-              style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+              style: TextStyle(color: Colors.orangeAccent, fontSize: 12))),
             if (cachedListingAt != null)
               Text(
                 '${cachedListingAt!.toLocal().hour.toString().padLeft(2, '0')}:${cachedListingAt!.toLocal().minute.toString().padLeft(2, '0')}',
-                style: const TextStyle(color: _muted, fontSize: 11)),
+                style: TextStyle(color: palette.muted, fontSize: 11)),
           ])),
         if (error != null && entries.isNotEmpty)
           _NeonPanel(child: Text(
             '${_tr(context, 'Нет связи с сервером: ', 'Server unavailable: ')}$error',
-            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+            style: TextStyle(color: Colors.orangeAccent, fontSize: 12))),
         if (error != null && entries.isEmpty)
           _NeonPanel(child: Column(children: [
-            const Icon(Icons.cloud_off_rounded, color: Colors.orangeAccent, size: 34),
+            Icon(Icons.cloud_off_rounded, color: Colors.orangeAccent, size: 34),
             const SizedBox(height: 9),
-            Text(_tr(context, 'Не удалось получить список', 'Could not load directory'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(_tr(context, 'Не удалось получить список', 'Could not load directory'), style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
             Text(error!, textAlign: TextAlign.center,
-              style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+              style: TextStyle(color: palette.muted, fontSize: 12, height: 1.45)),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: loading || p == null ? null : () => _loadDirectory(),
-              icon: const Icon(Icons.refresh_rounded), label: Text(_tr(context, 'Повторить', 'Retry')),
+              icon: Icon(Icons.refresh_rounded), label: Text(_tr(context, 'Повторить', 'Retry')),
             ),
           ]))
         else if (loading && entries.isEmpty)
           _NeonPanel(child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(children: [
-              const CircularProgressIndicator(color: _cyan),
+              const CircularProgressIndicator(color: palette.primary),
               const SizedBox(height: 13),
-              Text(_tr(context, 'Получаем список файлов…', 'Loading files…'), style: const TextStyle(color: _muted)),
+              Text(_tr(context, 'Получаем список файлов…', 'Loading files…'), style: TextStyle(color: palette.muted)),
             ]),
           ))
         else if (entries.isEmpty)
           _NeonPanel(child: Column(children: [
-            const Icon(Icons.folder_open_rounded, size: 54, color: _cyan),
+            Icon(Icons.folder_open_rounded, size: 54, color: palette.primary),
             const SizedBox(height: 12),
             Text(p == null ? _tr(context, 'Нет подключённого хранилища', 'No storage connected') : _tr(context, 'Папка пуста', 'Folder is empty'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
             Text(_tr(context, 'Здесь будут отображаться реальные папки и файлы сетевого диска.', 'Real folders and files from your network drive will appear here.'),
-              textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+              textAlign: TextAlign.center, style: TextStyle(color: palette.muted, fontSize: 12, height: 1.45)),
           ]))
         else
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: const TextStyle(color: _muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
+              Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: TextStyle(color: palette.muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
-              Text('${entries.length} ${_tr(context, 'элементов', 'items')}', style: const TextStyle(color: _cyan, fontSize: 10)),
+              Text('${entries.length} ${_tr(context, 'элементов', 'items')}', style: TextStyle(color: palette.primary, fontSize: 10)),
             ]),
             const SizedBox(height: 8),
             ...entries.map((entry) => InkWell(
@@ -1265,26 +1266,26 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       RemoteFileKind.archive => Icons.folder_zip_outlined,
                       RemoteFileKind.other => Icons.insert_drive_file_outlined,
                     },
-                    color: entry.isDirectory ? _cyan : _purple,
+                    color: entry.isDirectory ? palette.primary : palette.secondary,
                     size: 25,
                   ),
                   const SizedBox(width: 11),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 3),
                     Text(entry.isDirectory ? _tr(context, 'Папка', 'Folder') : _formatSize(context, entry.sizeBytes),
-                      style: const TextStyle(color: _muted, fontSize: 10)),
+                      style: TextStyle(color: palette.muted, fontSize: 10)),
                   ])),
                   if (entry.isDirectory)
-                    const Icon(Icons.chevron_right_rounded, color: _muted)
+                    Icon(Icons.chevron_right_rounded, color: palette.muted)
                   else
                     IconButton(
                       tooltip: _tr(context, 'Скачать файл на телефон', 'Download to phone'),
                       onPressed: downloadingPath == null ? () => _downloadEntry(entry) : null,
                       icon: downloadingPath == entry.path
-                          ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: _cyan))
-                          : const Icon(Icons.download_rounded, color: _cyan),
+                          ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary))
+                          : Icon(Icons.download_rounded, color: palette.primary),
                     ),
                 ]),
               ),
@@ -1294,38 +1295,38 @@ class _FileManagerPageState extends State<FileManagerPage> {
         if (uploading) ...[
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_tr(context, 'ЗАГРУЗКА НА СЕТЕВОЙ ДИСК', 'UPLOADING TO NETWORK DRIVE'),
-              style: const TextStyle(color: _purple, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
+              style: TextStyle(color: palette.secondary, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: uploadTotal != null && uploadTotal! > 0
                   ? (uploadSent / uploadTotal!).clamp(0.0, 1.0) : null,
-              color: _purple,
+              color: palette.secondary,
               backgroundColor: Colors.white12,
             ),
             const SizedBox(height: 6),
             Text(uploadTotal == null
                 ? '${_tr(context, 'Отправлено', 'Sent')} $uploadSent ${_tr(context, 'байт', 'bytes')}'
                 : '$uploadSent / $uploadTotal ${_tr(context, 'байт', 'bytes')}',
-              style: const TextStyle(color: _muted, fontSize: 11)),
+              style: TextStyle(color: palette.muted, fontSize: 11)),
           ])),
         ],
         if (downloadingPath != null) ...[
           const SizedBox(height: 8),
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_tr(context, 'СКАЧИВАНИЕ ФАЙЛА', 'DOWNLOADING FILE'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
+            Text(_tr(context, 'СКАЧИВАНИЕ ФАЙЛА', 'DOWNLOADING FILE'), style: TextStyle(color: palette.primary, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 1)),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: downloadTotal != null && downloadTotal! > 0
                   ? (downloadReceived / downloadTotal!).clamp(0.0, 1.0)
                   : null,
-              color: _cyan,
+              color: palette.primary,
               backgroundColor: Colors.white12,
             ),
             const SizedBox(height: 6),
             Text(downloadTotal == null
                 ? '${_tr(context, 'Получено', 'Received')} ${downloadReceived} ${_tr(context, 'байт', 'bytes')}'
                 : '${downloadReceived} / ${downloadTotal} ${_tr(context, 'байт', 'bytes')}',
-              style: const TextStyle(color: _muted, fontSize: 11)),
+              style: TextStyle(color: palette.muted, fontSize: 11)),
           ])),
         ],
         const SizedBox(height: 14),
@@ -1338,7 +1339,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
           child: _FileActionCard(
             icon: Icons.upload_rounded,
             label: _tr(context, 'Добавить файл', 'Add file'),
-            tint: _purple,
+            tint: palette.secondary,
           ),
         ),
         const SizedBox(height: 10),
@@ -1353,16 +1354,16 @@ class _FileManagerPageState extends State<FileManagerPage> {
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF101A2A), borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _purple.withValues(alpha: .35))),
+          decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.secondary.withValues(alpha: .35))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.shield_rounded, color: _purple, size: 22),
+            Icon(Icons.shield_rounded, color: palette.secondary, size: 22),
             SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_tr(context, 'Защита оригиналов', 'Originals protection'), style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(_tr(context, 'Защита оригиналов', 'Originals protection'), style: TextStyle(fontWeight: FontWeight.bold)),
               SizedBox(height: 4),
               Text(_tr(context, 'Нет удаления, переименования, перемещения или перезаписи существующих файлов.', 'Deleting, renaming, moving or overwriting existing files is disabled.'),
-                style: const TextStyle(color: _muted, fontSize: 11, height: 1.45)),
+                style: TextStyle(color: palette.muted, fontSize: 11, height: 1.45)),
             ])),
           ]),
         ),
