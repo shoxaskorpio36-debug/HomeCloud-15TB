@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/models/backup_folder_binding.dart';
 import 'package:homecloud15tb/models/transfer_task.dart';
 import 'package:homecloud15tb/services/backup_file_hasher.dart';
 import 'package:homecloud15tb/services/backup_planner.dart';
@@ -19,6 +20,74 @@ class _MemoryQueueStore extends TransferQueueStore {
   Future<void> remove(String id) async {
     tasks.removeWhere((task) => task.id == id);
   }
+
+  test('routes automatic backups into the bound device category folders', () async {
+    final queue = TransferQueueManager(store: _MemoryQueueStore());
+    final planner = BackupPlanner(manifest: _EmptyManifest());
+    final fingerprint = BackupFileFingerprint(
+      sourceId: 'photo:device-specific',
+      localPath: '/phone/DCIM/holiday.jpg',
+      sha256: 'd' * 64,
+      sizeBytes: 2048,
+      lastModified: DateTime.utc(2026, 12, 29),
+    );
+    final item = await planner.evaluate(
+      fingerprint: fingerprint,
+      remotePath: 'legacy/holiday.jpg',
+    );
+    final binding = BackupFolderBinding(
+      profileId: 'nas-profile',
+      deviceId: 'DEV-0123456789ABCDEF0123456789ABCDEF',
+      deviceRootPath: 'Devices/Phone_A',
+      photosPath: 'Devices/Phone_A/Photos',
+      videosPath: 'Devices/Phone_A/Videos',
+      documentsPath: 'Devices/Phone_A/Documents',
+      sharedRootPath: 'Shared',
+      sharedPhotosPath: 'Shared/Photos',
+      sharedVideosPath: 'Shared/Videos',
+      sharedDocumentsPath: 'Shared/Documents',
+    );
+    final scheduler = BackupQueueScheduler(
+      queue: queue,
+      resolveKind: (_) => TransferKind.backupPhoto,
+    );
+    final result = await scheduler.enqueueCandidates(
+      candidates: [item],
+      profileId: 'nas-profile',
+      folderBinding: binding,
+    );
+    expect(result.enqueued, 1);
+    expect((await queue.list()).single.remotePath,
+        'Devices/Phone_A/Photos/holiday.jpg');
+  });
+
+  test('rejects a folder binding belonging to another storage profile', () async {
+    final binding = BackupFolderBinding(
+      profileId: 'other-profile',
+      deviceId: 'DEV-0123456789ABCDEF0123456789ABCDEF',
+      deviceRootPath: 'Devices/Phone_A',
+      photosPath: 'Devices/Phone_A/Photos',
+      videosPath: 'Devices/Phone_A/Videos',
+      documentsPath: 'Devices/Phone_A/Documents',
+      sharedRootPath: 'Shared',
+      sharedPhotosPath: 'Shared/Photos',
+      sharedVideosPath: 'Shared/Videos',
+      sharedDocumentsPath: 'Shared/Documents',
+    );
+    final scheduler = BackupQueueScheduler(
+      queue: TransferQueueManager(store: _MemoryQueueStore()),
+      resolveKind: (_) => TransferKind.backupPhoto,
+    );
+    await expectLater(
+      scheduler.enqueueCandidates(
+        candidates: [],
+        profileId: 'nas-profile',
+        folderBinding: binding,
+      ),
+      throwsArgumentError,
+    );
+  });
+
 }
 
 class _EmptyManifest implements BackupManifestRepository {
