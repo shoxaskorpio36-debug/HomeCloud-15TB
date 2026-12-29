@@ -26,7 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  TransferTask task({String id = 'task-1', int maxAttempts = 2, int totalBytes = 1000}) {
+  TransferTask task({String id = 'task-1', int maxAttempts = 2, int totalBytes = 1000, TransferPriority priority = TransferPriority.manual}) {
     final now = DateTime.utc(2026, 12, 29);
     return TransferTask(
       id: id,
@@ -35,6 +35,7 @@ void main() {
       remotePath: '/Photos/file.jpg',
       fileName: 'file.jpg',
       kind: TransferKind.upload,
+      priority: priority,
       status: TransferStatus.queued,
       totalBytes: totalBytes,
       createdAt: now,
@@ -221,6 +222,35 @@ void main() {
     expect(await manager.runningCount(), 5);
   });
 
+
+
+  test('manual transfers outrank automatic backups regardless of size', () async {
+    final manager = TransferQueueManager(store: _MemoryTransferQueueStore());
+    await manager.enqueue(task(
+      id: 'auto-tiny', totalBytes: 1, priority: TransferPriority.automatic,
+    ));
+    await manager.enqueue(task(
+      id: 'manual-large', totalBytes: 9000000, priority: TransferPriority.manual,
+    ));
+    await manager.enqueue(task(
+      id: 'manual-small', totalBytes: 100, priority: TransferPriority.manual,
+    ));
+
+    expect((await manager.nextQueuedTask())?.id, 'manual-small');
+    await manager.markRunning('manual-small');
+    expect((await manager.nextQueuedTask())?.id, 'manual-large');
+    await manager.markRunning('manual-large');
+    expect((await manager.nextQueuedTask())?.id, 'auto-tiny');
+  });
+
+  test('legacy persisted tasks without priority default to manual', () {
+    final now = DateTime.utc(2026, 12, 29);
+    final legacy = task().toJson()..remove('priority');
+    final restored = TransferTask.fromJson(legacy);
+    expect(restored.priority, TransferPriority.manual);
+    expect(restored.toJson()['priority'], 'manual');
+    expect(now.year, 2026);
+  });
 
   test('running task cannot be removed', () async {
     final manager = TransferQueueManager();
