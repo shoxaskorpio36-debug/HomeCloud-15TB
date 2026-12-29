@@ -119,6 +119,48 @@ void main() {
     expect(secondRead.transferredBytes, 400);
   });
 
+  test('restart recovery preserves task identity and leaves queued tasks unchanged', () async {
+    final store = _MemoryTransferQueueStore();
+    final manager = TransferQueueManager(store: store);
+    final queued = task(
+      id: 'waiting-task',
+      totalBytes: 2400,
+      priority: TransferPriority.automatic,
+    );
+    final running = task(
+      id: 'interrupted-task',
+      totalBytes: 9000,
+      priority: TransferPriority.manual,
+    );
+    await manager.enqueue(queued);
+    await manager.enqueue(running);
+    await manager.markRunning(running.id);
+    await manager.updateProgress(running.id, 3750);
+
+    final beforeQueued = (await manager.list())
+        .singleWhere((item) => item.id == queued.id)
+        .toJson();
+    final recovered = await manager.recoverInterruptedTasks();
+    final restored = recovered.singleWhere((item) => item.id == running.id);
+    final stillQueued = recovered.singleWhere((item) => item.id == queued.id);
+
+    expect(restored.status, TransferStatus.paused);
+    expect(restored.id, running.id);
+    expect(restored.profileId, running.profileId);
+    expect(restored.sourcePath, running.sourcePath);
+    expect(restored.remotePath, running.remotePath);
+    expect(restored.fileName, running.fileName);
+    expect(restored.kind, running.kind);
+    expect(restored.priority, running.priority);
+    expect(restored.totalBytes, 9000);
+    expect(restored.transferredBytes, 3750);
+    expect(restored.attempts, 1);
+    expect(restored.maxAttempts, running.maxAttempts);
+    expect(restored.createdAt, running.createdAt);
+    expect(restored.completedAt, isNull);
+    expect(stillQueued.toJson(), beforeQueued);
+  });
+
   test('unknown-size transfers preserve measured bytes through completion', () async {
     final manager = TransferQueueManager();
     final now = DateTime.utc(2026, 12, 29);
