@@ -87,6 +87,10 @@ void main() {
         'Photos/../outside.jpg',
         r'Photos\\outside.jpg',
         'Photos/file.jpg/',
+        'Photos//file.jpg',
+        '/Photos//file.jpg',
+        '//Photos/file.jpg',
+        ' Photos/file.jpg ',
         'Photos/file\u0001name.jpg',
       ]) {
         final unsafeEntry = BackupManifestEntry(
