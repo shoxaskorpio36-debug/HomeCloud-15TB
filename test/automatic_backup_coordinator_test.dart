@@ -89,4 +89,39 @@ void main() {
     expect(decision.blockReason, AutomaticBackupBlockReason.vpnConnection);
     expect(starts, 0);
   });
+
+  test('worker startup failure keeps the reserved daily slot consumed', () async {
+    final ledger = AutomaticBackupRunLedger();
+    final coordinator = AutomaticBackupCoordinator(ledger: ledger);
+    final now = DateTime(2026, 12, 29, 10);
+
+    await expectLater(
+      coordinator.tryStart(
+        enabled: true,
+        trustedHomeNetwork: true,
+        isVpnConnection: false,
+        intervalHours: 1,
+        now: now,
+        startWorker: () async {
+          throw StateError('worker unavailable');
+        },
+      ),
+      throwsStateError,
+    );
+
+    expect(await ledger.runsStartedToday(now: now), 1);
+    var secondStartAttempted = false;
+    final second = await coordinator.tryStart(
+      enabled: true,
+      trustedHomeNetwork: true,
+      isVpnConnection: false,
+      intervalHours: 1,
+      now: now.add(const Duration(minutes: 1)),
+      startWorker: () async { secondStartAttempted = true; },
+    );
+    expect(second.shouldStart, isFalse);
+    expect(second.blockReason, AutomaticBackupBlockReason.intervalNotElapsed);
+    expect(secondStartAttempted, isFalse);
+  });
+
 }
