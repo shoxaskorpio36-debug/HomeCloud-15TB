@@ -307,4 +307,65 @@ void main() {
     expect(store.tasks, hasLength(1));
   });
 
+
+  test('dispatcher starts smaller waiting transfer first when a slot opens', () async {
+    final queue = TransferQueueManager(store: _MemoryStore());
+    final dispatcher = TransferDispatcher(queue: queue);
+    final blockers = List.generate(5, (_) => Completer<void>());
+    final started = <String>[];
+    final blockerFutures = <Future<void>>[];
+
+    for (var i = 0; i < blockers.length; i++) {
+      blockerFutures.add(dispatcher.submit(
+        _task('active-$i', size: 100 + i),
+        execute: (task, report) async {
+          started.add(task.id);
+          await blockers[i].future;
+        },
+      ));
+    }
+    await _waitFor(() => started.length == 5);
+
+    final largeStarted = Completer<void>();
+    final smallStarted = Completer<void>();
+    final largeGate = Completer<void>();
+    final smallGate = Completer<void>();
+
+    final large = dispatcher.submit(
+      _task('waiting-large', size: 9000000),
+      execute: (task, report) async {
+        started.add(task.id);
+        largeStarted.complete();
+        await largeGate.future;
+      },
+    );
+    final small = dispatcher.submit(
+      _task('waiting-small', size: 100),
+      execute: (task, report) async {
+        started.add(task.id);
+        smallStarted.complete();
+        await smallGate.future;
+      },
+    );
+
+    // A freed slot is assigned to the smallest eligible pending file.
+    // The five already-running transfers are not preempted.
+    blockers[0].complete();
+    await smallStarted.future.timeout(const Duration(seconds: 3));
+    expect(started, contains('active-1'));
+    expect(started, isNot(contains('waiting-large')));
+    expect(dispatcher.activeExecutors, 5);
+
+    blockers[1].complete();
+    await largeStarted.future.timeout(const Duration(seconds: 3));
+
+    smallGate.complete();
+    largeGate.complete();
+    for (final gate in blockers.skip(2)) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    await Future.wait([...blockerFutures, large, small]);
+    expect(await queue.runningCount(), 0);
+  });
+
 }
