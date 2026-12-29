@@ -554,12 +554,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
         'upload|${_profileKey(p)}|${targetFolder.path}/${selected.name}|${DateTime.now().microsecondsSinceEpoch}',
       )).toString();
       await queue.enqueue(TransferTask(
-        id: activeTaskId!, profileId: _profileKey(p), sourcePath: localFile.path,
+        id: activeTaskId, profileId: _profileKey(p), sourcePath: localFile.path,
         remotePath: '${targetFolder.path}/${selected.name}', fileName: selected.name,
         kind: TransferKind.upload, status: TransferStatus.queued,
         totalBytes: selectedSize, createdAt: DateTime.now(), updatedAt: DateTime.now(),
       ));
-      await queue.markRunning(activeTaskId!);
+      await queue.markRunning(activeTaskId);
       await _service.uploadNewFile(
         connection,
         localFile: localFile,
@@ -571,10 +571,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             uploadSent = sent;
             uploadTotal = total;
           });
-          unawaited(queue.updateProgress(activeTaskId!, sent).then<void>((_) {}).catchError((_) {}));
+          unawaited(queue.updateProgress(activeTaskId, sent).then<void>((_) {}).catchError((_) {}));
         },
       ).timeout(const Duration(minutes: 31));
-      await queue.complete(activeTaskId!);
+      await queue.complete(activeTaskId);
 
       if (!mounted) return;
       _showUploadMessage(_tr(context,
@@ -583,7 +583,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       await _loadDirectory();
     } catch (e) {
       if (activeTaskId != null) {
-        try { await queue.fail(activeTaskId!, e.toString()); } catch (_) {}
+        try { await queue.fail(activeTaskId, e.toString()); } catch (_) {}
       }
       if (!mounted) return;
       _showUploadMessage('${_tr(context, 'Загрузка не выполнена: ', 'Upload failed: ')}${e.toString().replaceFirst('Bad state: ', '')}');
@@ -645,23 +645,23 @@ class _FileManagerPageState extends State<FileManagerPage> {
       }
       if (existingTask == null) {
         await queue.enqueue(TransferTask(
-          id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
+          id: activeTaskId, profileId: _profileKey(p), sourcePath: entry.path,
           remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
           status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
           createdAt: DateTime.now(), updatedAt: DateTime.now(),
         ));
       } else if (existingTask.status == TransferStatus.completed) {
-        await queue.remove(activeTaskId!);
+        await queue.remove(activeTaskId);
         await queue.enqueue(TransferTask(
-          id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
+          id: activeTaskId, profileId: _profileKey(p), sourcePath: entry.path,
           remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
           status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
           createdAt: DateTime.now(), updatedAt: DateTime.now(),
         ));
       } else if (existingTask.status == TransferStatus.paused || existingTask.status == TransferStatus.failed) {
-        await queue.retry(activeTaskId!);
+        await queue.retry(activeTaskId);
       }
-      await queue.markRunning(activeTaskId!);
+      await queue.markRunning(activeTaskId);
       await _service.downloadFile(
         CloudConnection(
           protocol: CloudProtocol.values.byName(p.protocol.name),
@@ -683,11 +683,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
             downloadTotal = total;
           });
           if (entry.sizeBytes != null) {
-            unawaited(queue.updateProgress(activeTaskId!, received).then<void>((_) {}).catchError((_) {}));
+            unawaited(queue.updateProgress(activeTaskId, received).then<void>((_) {}).catchError((_) {}));
           }
         },
       );
-      await queue.complete(activeTaskId!);
+      await queue.complete(activeTaskId);
       if (!mounted) return;
       final savedUri = await FilePicker.saveFileFromStream(
         fileName: entry.name,
@@ -709,7 +709,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       );
     } catch (e) {
       if (activeTaskId != null) {
-        try { await queue.fail(activeTaskId!, e.toString()); } catch (_) {}
+        try { await queue.fail(activeTaskId, e.toString()); } catch (_) {}
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
