@@ -21,6 +21,10 @@ const _panel = Color(0xFF071727);
 const _cyan = Color(0xFF00D9F5);
 const _purple = Color(0xFFB44BFF);
 const _muted = Color(0xFF9CB3C8);
+// One app-scoped queue manager: all screens and startup recovery share
+// the same serialized state lane and persistence store.
+final TransferQueueManager _transferQueue = TransferQueueManager();
+
 String _credentialKey(StorageProfile p) => 'hc_password_${p.protocol.name}_${p.host}_${p.port}_${p.share}_${p.username}';
 
 Future<void> main() async {
@@ -29,7 +33,7 @@ Future<void> main() async {
   // Recover persisted transfers before the UI can start a new operation.
   // This prevents a fresh transfer from racing startup recovery.
   try {
-    await TransferQueueManager().recoverInterruptedTasks();
+    await _transferQueue.recoverInterruptedTasks();
   } catch (error, stackTrace) {
     debugPrint('Home Cloud transfer queue recovery failed: $error');
     debugPrintStack(stackTrace: stackTrace);
@@ -497,7 +501,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     File? stagedFile;
     String? activeTaskId;
     Future<void> progressWrites = Future<void>.value();
-    final queue = TransferQueueManager();
+    final queue = _transferQueue;
     try {
       File? localFile = selected.path == null ? null : File(selected.path!);
       if (localFile == null || !await localFile.exists()) {
@@ -630,7 +634,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     // Serialize persisted progress writes so completion cannot overtake the
     // final byte-offset update when the app is interrupted.
     Future<void> progressWrites = Future<void>.value();
-    final queue = TransferQueueManager();
+    final queue = _transferQueue;
     try {
       final password = await _secure.read(key: _credentialKey(p));
       if (password == null) {
