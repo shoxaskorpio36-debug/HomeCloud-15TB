@@ -130,6 +130,52 @@ void main() {
       expect(invalid.hasValidStructure, isFalse);
     });
 
+    test('rejects traversal segments in the remote directory', () {
+      final checkpoint = makeCheckpoint();
+      final invalid = UploadResumeCheckpoint(
+        transferId: checkpoint.transferId,
+        profileId: checkpoint.profileId,
+        hostFingerprint: checkpoint.hostFingerprint,
+        shareName: checkpoint.shareName,
+        remoteDirectory: '/Incoming/../Private',
+        finalFileName: checkpoint.finalFileName,
+        stagingFileName: checkpoint.stagingFileName,
+        sourcePath: checkpoint.sourcePath,
+        sourceSize: checkpoint.sourceSize,
+        sourceModifiedMicros: checkpoint.sourceModifiedMicros,
+        sourceSha256: checkpoint.sourceSha256,
+        confirmedOffset: checkpoint.confirmedOffset,
+        confirmedPrefixSha256: checkpoint.confirmedPrefixSha256,
+        chunkSize: checkpoint.chunkSize,
+        createdAt: checkpoint.createdAt,
+        updatedAt: checkpoint.updatedAt,
+      );
+      expect(invalid.hasValidStructure, isFalse);
+    });
+
+    test('rejects path separators and control characters in SMB share names', () {
+      final checkpoint = makeCheckpoint();
+      final invalid = UploadResumeCheckpoint(
+        transferId: checkpoint.transferId,
+        profileId: checkpoint.profileId,
+        hostFingerprint: checkpoint.hostFingerprint,
+        shareName: r'..\\OtherShare',
+        remoteDirectory: checkpoint.remoteDirectory,
+        finalFileName: checkpoint.finalFileName,
+        stagingFileName: checkpoint.stagingFileName,
+        sourcePath: checkpoint.sourcePath,
+        sourceSize: checkpoint.sourceSize,
+        sourceModifiedMicros: checkpoint.sourceModifiedMicros,
+        sourceSha256: checkpoint.sourceSha256,
+        confirmedOffset: checkpoint.confirmedOffset,
+        confirmedPrefixSha256: checkpoint.confirmedPrefixSha256,
+        chunkSize: checkpoint.chunkSize,
+        createdAt: checkpoint.createdAt,
+        updatedAt: checkpoint.updatedAt,
+      );
+      expect(invalid.hasValidStructure, isFalse);
+    });
+
     test('rejects malformed persisted records', () {
       final map = makeCheckpoint().toMap()..['confirmedOffset'] = -1;
       expect(() => UploadResumeCheckpoint.fromMap(map), throwsFormatException);
