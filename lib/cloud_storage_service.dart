@@ -513,7 +513,7 @@ class CloudStorageService {
         final path = c.path.trim().replaceAll(RegExp(r'^/+|/+$'), '');
         final client = WebdavClient.withCredentials(c.username, c.password, baseUrl: base + '/' + path + '/', isPreemptive: false);
         try {
-          final quota = await client.getQuota('/');
+          final quota = await client.getQuota('/').timeout(const Duration(seconds: 20));
           final used = quota.quotaUsedBytes;
           final available = quota.quotaAvailableBytes;
           if (used == null || available == null) {
@@ -548,7 +548,7 @@ class CloudStorageService {
         final path = c.path.trim().replaceAll(RegExp(r'^/+|/+$'), '');
         final client = WebdavClient.withCredentials(c.username, c.password, baseUrl: base + '/' + path + '/', isPreemptive: false);
         try {
-          final entries = await client.list('/');
+          final entries = await client.list('/').timeout(const Duration(seconds: 20));
           return entries.map((e) => e.name).toList();
         } finally {
           client.shutdown();
