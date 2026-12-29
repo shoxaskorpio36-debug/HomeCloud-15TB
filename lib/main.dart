@@ -633,7 +633,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         dialogTitle: _tr(context, 'Сохранить файл на телефон', 'Save file to phone'),
       );
       if (savedUri != null && p.protocol == StorageProtocol.smb &&
-          temporary != null && await temporary.exists()) {
+          await temporary.exists()) {
         await temporary.delete();
       }
       if (!mounted) return;
