@@ -78,6 +78,27 @@ void main() {
     expect(resumed.transferredBytes, 400);
   });
 
+
+  test('app restart recovers running tasks as paused without losing progress', () async {
+    final firstManager = TransferQueueManager();
+    await firstManager.enqueue(task());
+    await firstManager.markRunning('task-1');
+    await firstManager.updateProgress('task-1', 400);
+
+    // A new manager instance represents a fresh app process after restart.
+    final afterRestart = TransferQueueManager();
+    final recovered = (await afterRestart.list()).single;
+    expect(recovered.status, TransferStatus.paused);
+    expect(recovered.transferredBytes, 400);
+    expect(recovered.progress, 0.4);
+    expect(recovered.error, contains('прервалась'));
+
+    // Recovery is idempotent and does not keep changing the task.
+    final secondRead = (await afterRestart.list()).single;
+    expect(secondRead.status, TransferStatus.paused);
+    expect(secondRead.transferredBytes, 400);
+  });
+
   test('running task cannot be removed', () async {
     final manager = TransferQueueManager();
     await manager.enqueue(task());
