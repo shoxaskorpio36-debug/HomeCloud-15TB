@@ -6,6 +6,8 @@ import 'transfer_queue_store.dart';
 /// Serializes queue state changes so concurrent UI/progress callbacks cannot
 /// overwrite newer persisted task snapshots.
 class TransferQueueManager {
+  static const int maxConcurrentTransfers = 5;
+
   final TransferQueueStore _store;
   Future<void> _tail = Future<void>.value();
 
@@ -26,6 +28,36 @@ class TransferQueueManager {
 
   /// Returns the current queue without changing live task states.
   Future<List<TransferTask>> list() => _serialized(() => _store.load());
+
+  /// Returns the next eligible task: known, smaller files first; unknown sizes
+  /// follow known sizes in FIFO order. Active transfers are never preempted.
+  Future<TransferTask?> nextQueuedTask() => _serialized(() async {
+    final tasks = await _store.load();
+    final pending = tasks.where((task) =>
+      task.status == TransferStatus.queued ||
+      task.status == TransferStatus.retrying
+    ).toList();
+    if (pending.isEmpty) return null;
+    pending.sort((a, b) {
+      final aUnknown = a.totalBytes <= 0;
+      final bUnknown = b.totalBytes <= 0;
+      if (aUnknown != bUnknown) return aUnknown ? 1 : -1;
+      if (!aUnknown) {
+        final sizeOrder = a.totalBytes.compareTo(b.totalBytes);
+        if (sizeOrder != 0) return sizeOrder;
+      }
+      final createdOrder = a.createdAt.compareTo(b.createdAt);
+      return createdOrder != 0 ? createdOrder : a.id.compareTo(b.id);
+    });
+    return pending.first;
+  });
+
+  /// Number of active transfers currently persisted in the queue.
+  Future<int> runningCount() => _serialized(() async =>
+    (await _store.load()).where((task) =>
+      task.status == TransferStatus.running
+    ).length
+  );
 
   /// Must be called exactly once during application startup, before a transfer
   /// executor starts. A task marked running in persisted storage belongs to a
@@ -64,6 +96,30 @@ class TransferQueueManager {
 
   Future<TransferTask> markRunning(String id) => _serialized(() async {
     final task = await _require(id);
+    final tasks = await _store.load();
+    final running = tasks.where((item) =>
+      item.status == TransferStatus.running
+    ).length;
+    if (running >= maxConcurrentTransfers) {
+      throw StateError('Достигнут лимит: одновременно можно передавать не более пяти задач.');
+    }
+    final pending = tasks.where((item) =>
+      item.status == TransferStatus.queued ||
+      item.status == TransferStatus.retrying
+    ).toList()..sort((a, b) {
+      final aUnknown = a.totalBytes <= 0;
+      final bUnknown = b.totalBytes <= 0;
+      if (aUnknown != bUnknown) return aUnknown ? 1 : -1;
+      if (!aUnknown) {
+        final sizeOrder = a.totalBytes.compareTo(b.totalBytes);
+        if (sizeOrder != 0) return sizeOrder;
+      }
+      final createdOrder = a.createdAt.compareTo(b.createdAt);
+      return createdOrder != 0 ? createdOrder : a.id.compareTo(b.id);
+    });
+    if (pending.isNotEmpty && pending.first.id != id) {
+      throw StateError('Сначала должна запускаться задача с меньшим размером файла.');
+    }
     if (task.status != TransferStatus.queued &&
         task.status != TransferStatus.retrying) {
       throw StateError('Эту задачу нельзя запустить из текущего состояния.');
