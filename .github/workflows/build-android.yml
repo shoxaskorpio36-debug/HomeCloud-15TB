@@ -43,8 +43,20 @@ jobs:
             test_files: test/transfer_dispatcher_test.dart
           - group: Resume and integrity
             test_files: test/resumable_download_test.dart test/resume_integrity_test.dart
-          - group: Backup and UI models
-            test_files: test/backup_settings_test.dart test/backup_device_identity_store_test.dart test/backup_folder_binding_store_test.dart test/backup_manifest_entry_test.dart test/backup_file_hasher_test.dart test/backup_planner_test.dart test/backup_queue_scheduler_test.dart test/remote_file_entry_test.dart test/upload_category_test.dart test/widget_test.dart
+          - group: Device identity and folder bindings
+            test_files: test/backup_device_identity_store_test.dart test/backup_folder_binding_store_test.dart
+          - group: Backup manifest and hashing
+            test_files: test/backup_manifest_entry_test.dart test/backup_file_hasher_test.dart
+          - group: Backup planning and scheduling
+            test_files: test/backup_planner_test.dart test/backup_queue_scheduler_test.dart
+          - group: Automatic backup policy
+            test_files: test/automatic_backup_policy_test.dart test/automatic_backup_run_ledger_test.dart test/automatic_backup_coordinator_test.dart
+          - group: Storage safety and upload rules
+            test_files: test/upload_category_test.dart
+          - group: File manager models
+            test_files: test/remote_file_entry_test.dart
+          - group: Settings and UI
+            test_files: test/backup_settings_test.dart test/widget_test.dart
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
