@@ -25,6 +25,51 @@ extension AppThemeStyleInfo on AppThemeStyle {
   };
 }
 
+/// Semantic app colors for widgets that need to follow the selected visual style.
+/// Prefer this over hard-coded color constants when migrating legacy screens.
+@immutable
+class AppThemePalette extends ThemeExtension<AppThemePalette> {
+  const AppThemePalette({
+    required this.background,
+    required this.surface,
+    required this.primary,
+    required this.secondary,
+    required this.outline,
+    required this.muted,
+  });
+
+  final Color background;
+  final Color surface;
+  final Color primary;
+  final Color secondary;
+  final Color outline;
+  final Color muted;
+
+  @override
+  AppThemePalette copyWith({Color? background, Color? surface, Color? primary,
+    Color? secondary, Color? outline, Color? muted}) => AppThemePalette(
+      background: background ?? this.background,
+      surface: surface ?? this.surface,
+      primary: primary ?? this.primary,
+      secondary: secondary ?? this.secondary,
+      outline: outline ?? this.outline,
+      muted: muted ?? this.muted,
+    );
+
+  @override
+  AppThemePalette lerp(ThemeExtension<AppThemePalette>? other, double t) {
+    if (other is! AppThemePalette) return this;
+    return AppThemePalette(
+      background: Color.lerp(background, other.background, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      secondary: Color.lerp(secondary, other.secondary, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
+      muted: Color.lerp(muted, other.muted, t)!,
+    );
+  }
+}
+
 class AppThemeCatalog {
   static const defaultStyle = AppThemeStyle.darkTech;
   static const storageKey = 'home_cloud_theme_v1';
@@ -53,7 +98,7 @@ class AppThemeCatalog {
         const Color(0xFF3B4855),
       ),
     };
-    final scheme = ColorScheme.fromSeed(
+    final palette = AppThemePalette(\n      background: background, surface: surface, primary: primary,\n      secondary: secondary, outline: outline, muted: const Color(0xFF9CB3C8),\n    );\n    final scheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: Brightness.dark,
       primary: primary,
