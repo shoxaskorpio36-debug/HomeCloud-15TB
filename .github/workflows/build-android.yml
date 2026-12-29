@@ -44,7 +44,7 @@ jobs:
           - group: Resume and integrity
             test_files: test/resumable_download_test.dart test/resume_integrity_test.dart
           - group: Backup and UI models
-            test_files: test/backup_settings_test.dart test/remote_file_entry_test.dart test/upload_category_test.dart test/widget_test.dart
+            test_files: test/backup_settings_test.dart test/backup_manifest_entry_test.dart test/remote_file_entry_test.dart test/upload_category_test.dart test/widget_test.dart
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
