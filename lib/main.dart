@@ -18,6 +18,7 @@ import 'services/transfer_queue_manager.dart';
 import 'services/transfer_dispatcher.dart';
 import 'services/transfer_control.dart';
 import 'services/disposable_cache.dart';
+import 'theme/app_theme.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -260,24 +261,42 @@ class HomeCloudApp extends StatefulWidget {
 
 class _HomeCloudAppState extends State<HomeCloudApp> {
   Locale _locale = const Locale('ru');
+  AppThemeStyle _themeStyle = AppThemeCatalog.defaultStyle;
 
   @override
   void initState() {
     super.initState();
-    _loadLocale();
+    _loadPreferences();
   }
 
-  Future<void> _loadLocale() async {
+  Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     final savedLanguage = prefs.getString('app_language') ?? 'ru';
     final language = savedLanguage == 'en' ? 'en' : 'ru';
-    if (mounted) setState(() => _locale = Locale(language));
+    final style = await ThemeSettingsStore().load();
+    if (mounted) {
+      setState(() {
+        _locale = Locale(language);
+        _themeStyle = style;
+      });
+    }
   }
 
   Future<void> _setLocale(String language) async {
     setState(() => _locale = Locale(language));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('app_language', language);
+  }
+
+  Future<void> _setTheme(AppThemeStyle style) async {
+    final previous = _themeStyle;
+    setState(() => _themeStyle = style);
+    try {
+      await ThemeSettingsStore().save(style);
+    } catch (_) {
+      if (mounted) setState(() => _themeStyle = previous);
+      rethrow;
+    }
   }
 
   @override
@@ -287,29 +306,12 @@ class _HomeCloudAppState extends State<HomeCloudApp> {
     supportedLocales: const [Locale('ru'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Home Cloud',
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      useMaterial3: true,
-      scaffoldBackgroundColor: _bg,
-      colorScheme: const ColorScheme.dark(
-        primary: _cyan, secondary: _purple, surface: _panel,
-      ),
-      appBarTheme: const AppBarTheme(backgroundColor: _bg, foregroundColor: Colors.white),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF050E1B),
-        indicatorColor: _cyan.withValues(alpha: .16),
-        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-          color: s.contains(WidgetState.selected) ? _cyan : _muted,
-          fontSize: 11, fontWeight: FontWeight.w600,
-        )),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true, fillColor: const Color(0xFF0A1A2B),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF17445A))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF17445A))),
-      ),
+    theme: AppThemeCatalog.theme(_themeStyle),
+    home: HomeShell(
+      onLanguageChanged: _setLocale,
+      themeStyle: _themeStyle,
+      onThemeChanged: _setTheme,
     ),
-    home: HomeShell(onLanguageChanged: _setLocale),
   );
 }
 
@@ -344,7 +346,14 @@ class StorageProfile {
 
 class HomeShell extends StatefulWidget {
   final ValueChanged<String> onLanguageChanged;
-  const HomeShell({super.key, required this.onLanguageChanged});
+  final AppThemeStyle themeStyle;
+  final ValueChanged<AppThemeStyle> onThemeChanged;
+  const HomeShell({
+    super.key,
+    required this.onLanguageChanged,
+    required this.themeStyle,
+    required this.onThemeChanged,
+  });
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -400,7 +409,14 @@ class _HomeShellState extends State<HomeShell> {
           }
         },
       ),
-      SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
+      SettingsPage(
+        profiles: profiles,
+        onAdd: _addProfile,
+        onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); },
+        onLanguageChanged: widget.onLanguageChanged,
+        themeStyle: widget.themeStyle,
+        onThemeChanged: widget.onThemeChanged,
+      ),
     ];
     return Scaffold(
       body: SafeArea(child: pages[index]),
@@ -1383,7 +1399,17 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int> onDelete;
   final ValueChanged<String> onLanguageChanged;
-  const SettingsPage({super.key, required this.profiles, required this.onAdd, required this.onDelete, required this.onLanguageChanged});
+  final AppThemeStyle themeStyle;
+  final ValueChanged<AppThemeStyle> onThemeChanged;
+  const SettingsPage({
+    super.key,
+    required this.profiles,
+    required this.onAdd,
+    required this.onDelete,
+    required this.onLanguageChanged,
+    required this.themeStyle,
+    required this.onThemeChanged,
+  });
   @override
   Widget build(BuildContext context) {
     final language = Localizations.localeOf(context).languageCode;
@@ -1402,6 +1428,22 @@ class SettingsPage extends StatelessWidget {
         ],
         onChanged: (value) { if (value != null) onLanguageChanged(value); },
       ),
+      const SizedBox(height: 22),
+      Text(_tr(context, 'ТЕМА ОФОРМЛЕНИЯ', 'APP THEME'), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<AppThemeStyle>(
+        value: themeStyle,
+        decoration: InputDecoration(labelText: _tr(context, 'Стиль приложения', 'Application style')),
+        items: AppThemeStyle.values.map((style) => DropdownMenuItem(
+          value: style,
+          child: Text(style.label(language)),
+        )).toList(),
+        onChanged: (style) {
+          if (style != null) onThemeChanged(style);
+        },
+      ),
+      const SizedBox(height: 8),
+      Text(themeStyle.description(language), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height: 22),
       Text(_tr(context, 'СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', 'NETWORK CONNECTIONS'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       const SizedBox(height: 8),
