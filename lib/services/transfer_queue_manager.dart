@@ -89,8 +89,10 @@ class TransferQueueManager {
         if (transferredBytes < 0) {
           throw ArgumentError('Получен отрицательный объём передачи.');
         }
+        // A zero total means the remote size is unknown, not that the file is empty.
+        // Preserve the measured byte count while keeping the UI progress indeterminate.
         final bounded = task.totalBytes == 0
-            ? 0
+            ? transferredBytes
             : transferredBytes.clamp(0, task.totalBytes).toInt();
         final updated = task.copyWith(transferredBytes: bounded);
         await _replace(updated);
@@ -116,7 +118,9 @@ class TransferQueueManager {
     }
     final updated = task.copyWith(
       status: TransferStatus.completed,
-      transferredBytes: task.totalBytes,
+      transferredBytes: task.totalBytes == 0
+          ? task.transferredBytes
+          : task.totalBytes,
       completedAt: DateTime.now(),
       clearError: true,
     );
