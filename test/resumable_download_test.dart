@@ -105,6 +105,89 @@ void main() {
       expect(await partial.readAsBytes(), [1, 2, 3, 4]);
     });
 
+    test('accepts short remote reads and continues from actual byte counts', () async {
+      final remote = List<int>.generate(29, (i) => i + 10);
+      final readOffsets = <int>[];
+
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 10,
+        readRemote: ({required int offset, required int length}) async {
+          readOffsets.add(offset);
+          final count = length < 3 ? length : 3;
+          final end = offset + count < remote.length
+              ? offset + count
+              : remote.length;
+          return remote.sublist(offset, end);
+        },
+      );
+
+      expect(readOffsets, contains(3));
+      expect(readOffsets, contains(6));
+      expect(await partial.readAsBytes(), remote);
+    });
+
+    test('handles a zero-length remote file without requesting data', () async {
+      var readCalls = 0;
+      final result = await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: 0,
+        readRemote: ({required int offset, required int length}) async {
+          readCalls++;
+          return <int>[];
+        },
+      );
+
+      expect(readCalls, 0);
+      expect(await result.length(), 0);
+    });
+
+    test('does not append when the saved partial is already complete', () async {
+      final remote = List<int>.generate(18, (i) => i * 2);
+      await partial.writeAsBytes(remote);
+      final downloadOffsets = <int>[];
+
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 6,
+        readRemote: ({required int offset, required int length}) async {
+          downloadOffsets.add(offset);
+          return remote.sublist(offset, offset + length);
+        },
+      );
+
+      expect(downloadOffsets, isNot(contains(remote.length)));
+      expect(await partial.readAsBytes(), remote);
+    });
+
+    test('rejects remote content that changes during the transfer', () async {
+      final remote = List<int>.generate(20, (i) => i + 1);
+      var changed = false;
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remote.length,
+          chunkSize: 5,
+          readRemote: ({required int offset, required int length}) async {
+            if (offset >= 5 && !changed) {
+              changed = true;
+              for (var i = 0; i < remote.length; i++) {
+                remote[i] = remote[i] + 1;
+              }
+            }
+            return remote.sublist(offset, offset + length);
+          },
+        ),
+        throwsStateError,
+      );
+
+      expect(await partial.exists(), isTrue);
+      expect(await partial.length(), remote.length);
+    });
+
     test('rejects oversized remote reads', () async {
       await expectLater(
         ResumableDownloadWriter.download(
