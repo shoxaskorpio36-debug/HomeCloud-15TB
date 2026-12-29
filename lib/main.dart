@@ -1163,7 +1163,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
             const SizedBox(width: 10),
             Expanded(child: Text(p?.name ?? _tr(context, 'Хранилище не выбрано', 'No storage selected'),
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-            if (loading) const SizedBox(width: 18, height: 18,
+            if (loading) SizedBox(width: 18, height: 18,
               child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary)),
           ]),
           const SizedBox(height: 5),
@@ -1228,7 +1228,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
           _NeonPanel(child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(children: [
-              const CircularProgressIndicator(color: palette.primary),
+              CircularProgressIndicator(color: palette.primary),
               const SizedBox(height: 13),
               Text(_tr(context, 'Получаем список файлов…', 'Loading files…'), style: TextStyle(color: palette.muted)),
             ]),
@@ -1284,7 +1284,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                       tooltip: _tr(context, 'Скачать файл на телефон', 'Download to phone'),
                       onPressed: downloadingPath == null ? () => _downloadEntry(entry) : null,
                       icon: downloadingPath == entry.path
-                          ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary))
+                          ? SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary))
                           : Icon(Icons.download_rounded, color: palette.primary),
                     ),
                 ]),
