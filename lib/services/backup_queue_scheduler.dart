@@ -80,20 +80,30 @@ class BackupQueueScheduler {
         throw ArgumentError('Не удалось определить безопасное имя файла назначения.');
       }
 
-      await queue.enqueue(TransferTask(
-        id: id,
-        profileId: profileId,
-        sourcePath: fingerprint.localPath,
-        remotePath: remotePath,
-        fileName: name,
-        kind: kind,
-        priority: TransferPriority.automatic,
-        status: TransferStatus.queued,
-        totalBytes: fingerprint.sizeBytes,
-        createdAt: now,
-        updatedAt: now,
-      ));
-      enqueued++;
+      try {
+        await queue.enqueue(TransferTask(
+          id: id,
+          profileId: profileId,
+          sourcePath: fingerprint.localPath,
+          remotePath: remotePath,
+          fileName: name,
+          kind: kind,
+          priority: TransferPriority.automatic,
+          status: TransferStatus.queued,
+          totalBytes: fingerprint.sizeBytes,
+          createdAt: now,
+          updatedAt: now,
+        ));
+        enqueued++;
+      } on StateError {
+        // Another scan may have inserted the same deterministic task after
+        // this scan read the queue. Treat only a confirmed ID collision as a
+        // duplicate; propagate every unrelated queue failure.
+        final racedIds = (await queue.list()).map((task) => task.id).toSet();
+        if (!racedIds.contains(id)) rethrow;
+        existingIds.add(id);
+        alreadyQueued++;
+      }
     }
 
     return BackupQueueResult(enqueued: enqueued, alreadyQueued: alreadyQueued);
