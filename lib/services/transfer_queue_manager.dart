@@ -111,17 +111,30 @@ class TransferQueueManager {
         ).length;
         if (running >= maxConcurrentTransfers) return null;
 
-        final pending = tasks.where((item) =>
+        var pending = tasks.where((item) =>
           (item.status == TransferStatus.queued ||
            item.status == TransferStatus.retrying) &&
           eligibleIds.contains(item.id)
         ).toList()..sort(_comparePending);
-        if (pending.isEmpty) return null;
+
+        // A stale/corrupt queued task that has exhausted its retry budget
+        // must not abort scheduling for every other eligible transfer.
+        var changed = false;
+        while (pending.isNotEmpty && pending.first.attempts >= pending.first.maxAttempts) {
+          final exhausted = pending.removeAt(0);
+          final index = tasks.indexWhere((item) => item.id == exhausted.id);
+          tasks[index] = exhausted.copyWith(
+            status: TransferStatus.failed,
+            error: 'Исчерпано число попыток передачи.',
+          );
+          changed = true;
+        }
+        if (pending.isEmpty) {
+          if (changed) await _store.save(tasks);
+          return null;
+        }
 
         final task = pending.first;
-        if (task.attempts >= task.maxAttempts) {
-          throw StateError('Исчерпано число попыток передачи.');
-        }
         final updated = task.copyWith(
           status: TransferStatus.running,
           attempts: task.attempts + 1,
