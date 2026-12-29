@@ -265,5 +265,55 @@ void main() {
       expect(progress, orderedEquals(progress.toList()..sort()));
       expect(await partial.readAsBytes(), remote);
     });
+
+    test('resumes correctly after multiple consecutive network interruptions', () async {
+      final remote = List<int>.generate(53, (i) => (i * 7) % 256);
+      final failedOffsets = <int>{10, 20, 35};
+      final observedOffsets = <int>[];
+      var interruptionCount = 0;
+
+      for (final expectedOffset in <int>[0, 10, 20, 35]) {
+        await expectLater(
+          ResumableDownloadWriter.download(
+            partialFile: partial,
+            remoteSize: remote.length,
+            chunkSize: 10,
+            readRemote: ({required int offset, required int length}) async {
+              observedOffsets.add(offset);
+              if (offset == expectedOffset + 10 &&
+                  failedOffsets.contains(offset) &&
+                  !failedOffsets.remove(offset)) {
+                interruptionCount++;
+                throw SocketException('repeated simulated interruption');
+              }
+              final end = offset + length < remote.length
+                  ? offset + length
+                  : remote.length;
+              return remote.sublist(offset, end);
+            },
+          ),
+          throwsA(isA<SocketException>()),
+        );
+        expect(await partial.length(), expectedOffset + 10);
+      }
+
+      // Final attempt must resume at the exact persisted offset and finish.
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 10,
+        readRemote: ({required int offset, required int length}) async {
+          observedOffsets.add(offset);
+          final end = offset + length < remote.length
+              ? offset + length
+              : remote.length;
+          return remote.sublist(offset, end);
+        },
+      );
+
+      expect(interruptionCount, 3);
+      expect(observedOffsets, containsAll(<int>[0, 10, 20, 30, 35]));
+      expect(await partial.readAsBytes(), remote);
+    });
   });
 }
