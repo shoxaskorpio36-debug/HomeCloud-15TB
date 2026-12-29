@@ -46,6 +46,16 @@ void main() {
     expect(stale.fetchedAt, DateTime.utc(2026, 1, 1));
   });
 
+  test('listing becomes stale exactly at its TTL boundary', () async {
+    await cache.putListing('profile|ttl-boundary', [
+      const RemoteFileEntry(name: 'boundary.txt', path: 'boundary.txt', isDirectory: false),
+    ]);
+    now = now.add(const Duration(minutes: 5));
+    final result = await cache.getListing('profile|ttl-boundary');
+    expect(result, isNotNull);
+    expect(result!.isStale, isTrue);
+  });
+
   test('future-dated listing is treated as stale after clock rollback', () async {
     await cache.putListing('profile|future', [
       const RemoteFileEntry(name: 'future.txt', path: 'future.txt', isDirectory: false),
