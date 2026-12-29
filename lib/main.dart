@@ -687,7 +687,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         directory: target,
       ).timeout(const Duration(seconds: 30));
       if (!mounted || requestId != _loadRequestId) return;
-      setState(() { currentDirectory = target; entries = result; error = null; });
+      setState(() { currentDirectory = target; entries = RemoteFileEntry.sortForDisplay(result); error = null; });
     } catch (e) {
       if (!mounted || requestId != _loadRequestId) return;
       setState(() { entries = []; error = e.toString().replaceFirst('Bad state: ', ''); });
