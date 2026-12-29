@@ -7,7 +7,16 @@ import '../models/backup_manifest_entry.dart';
 /// Persistent index of files whose remote upload has been independently
 /// verified. A source is considered backed up only for the exact content hash,
 /// size and destination; names and timestamps are never used as proof.
-class BackupManifestStore {
+abstract interface class BackupManifestRepository {
+  Future<bool> contains({
+    required String sourceId,
+    required String sha256,
+    required int sizeBytes,
+    required String remotePath,
+  });
+}
+
+class BackupManifestStore implements BackupManifestRepository {
   static const _databaseName = 'home_cloud_backup_manifest.db';
   static const _table = 'verified_backups';
 
