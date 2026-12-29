@@ -11,6 +11,19 @@ class DisposableCache {
   // Synchronous sequence prevents same-isolate writers from sharing a temp path
   // even when they write the same List<int> instance in the same microsecond.
   static int _tempFileSequence = 0;
+  Future<void> _listingMutationTail = Future<void>.value();
+  Future<void> _thumbnailMutationTail = Future<void>.value();
+
+  Future<T> _serializeMutation<T>(
+    Future<void> Function() getTail,
+    void Function(Future<void>) setTail,
+    Future<T> Function() action,
+  ) async {
+    final previous = getTail();
+    final result = previous.then((_) => action());
+    setTail(result.then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+    return result;
+  }
   DisposableCache({
     required Directory cacheDirectory,
     this.listingTtl = const Duration(minutes: 5),
@@ -42,6 +55,15 @@ class DisposableCache {
   String _key(String value) => sha256.convert(utf8.encode(value)).toString();
 
   Future<void> putListing(
+    String key,
+    Iterable<RemoteFileEntry> entries,
+  ) => _serializeMutation(
+    () => _listingMutationTail,
+    (tail) => _listingMutationTail = tail,
+    () => _putListingUnlocked(key, entries),
+  );
+
+  Future<void> _putListingUnlocked(
     String key,
     Iterable<RemoteFileEntry> entries,
   ) async {
@@ -104,7 +126,13 @@ class DisposableCache {
     }
   }
 
-  Future<void> putThumbnail(String key, List<int> bytes) async {
+  Future<void> putThumbnail(String key, List<int> bytes) => _serializeMutation(
+    () => _thumbnailMutationTail,
+    (tail) => _thumbnailMutationTail = tail,
+    () => _putThumbnailUnlocked(key, bytes),
+  );
+
+  Future<void> _putThumbnailUnlocked(String key, List<int> bytes) async {
     if (maxThumbnailBytes == 0 || bytes.isEmpty || bytes.length > maxThumbnailBytes) {
       return;
     }
