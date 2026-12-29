@@ -234,6 +234,35 @@ void main() {
     expect(executions, 1);
     expect((await queue.list()).single.status, TransferStatus.completed);
   });
+  test('exhausted queued task is failed without blocking the next task', () async {
+    final store = _MemoryStore();
+    final queue = TransferQueueManager(store: store);
+    final exhausted = _task('exhausted').copyWith(attempts: 3);
+    await queue.enqueue(exhausted);
+    await queue.enqueue(_task('healthy'));
+    final dispatcher = TransferDispatcher(queue: queue);
+    final started = Completer<void>();
+
+    final exhaustedFuture = dispatcher.attach(
+      'exhausted',
+      execute: (task, report) async {},
+    );
+    final healthyFuture = dispatcher.attach(
+      'healthy',
+      execute: (task, report) async => started.complete(),
+    );
+
+    await expectLater(exhaustedFuture, throwsStateError);
+    await started.future.timeout(const Duration(seconds: 3));
+    await healthyFuture;
+
+    final tasks = await queue.list();
+    expect(tasks.singleWhere((task) => task.id == 'exhausted').status,
+        TransferStatus.failed);
+    expect(tasks.singleWhere((task) => task.id == 'healthy').status,
+        TransferStatus.completed);
+  });
+
   test('scheduler storage failure releases unstarted task for safe reattachment', () async {
     final store = _MemoryStore();
     final queue = TransferQueueManager(store: store);
