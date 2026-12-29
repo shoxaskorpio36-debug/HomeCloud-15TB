@@ -268,6 +268,9 @@ class CloudStorageService {
             if (bytes.isEmpty) {
               throw StateError('SMB-передача остановилась до получения полного файла.');
             }
+            if (bytes.length > remaining) {
+              throw StateError('SMB-сервер вернул больше данных, чем запрошено. Частичная копия сохранена; результат не принят.');
+            }
             await output.writeFrom(bytes);
             position = position + bytes.length.toInt();
             await output.flush();
@@ -280,6 +283,15 @@ class CloudStorageService {
         final actualSize = await partial.length();
         if (actualSize != remoteSize) {
           throw StateError('Размер временного файла не совпадает с размером исходного. Частичная копия сохранена для продолжения.');
+        }
+
+        // Re-hash the complete file through the same still-open SMB handle.
+        // This catches in-place remote changes that happen after the initial
+        // prefix check but before the last chunk was received.
+        final localFullHash = await _hashLocalPrefix(partial, remoteSize);
+        final remoteFullHash = await _hashSmbPrefix(remote, remoteSize);
+        if (localFullHash != remoteFullHash) {
+          throw StateError('Исходный файл изменился во время скачивания или данные не совпали. Результат не принят; повторите передачу.');
         }
         return partial;
       } finally {
