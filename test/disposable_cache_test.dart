@@ -1,0 +1,81 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/models/remote_file_entry.dart';
+import 'package:homecloud15tb/services/disposable_cache.dart';
+
+void main() {
+  late Directory root;
+  late DateTime now;
+  late DisposableCache cache;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('homecloud-cache-test-');
+    now = DateTime.utc(2026, 1, 1);
+    cache = DisposableCache(
+      cacheDirectory: root,
+      listingTtl: const Duration(minutes: 5),
+      maxThumbnailBytes: 5,
+      clock: () => now,
+    );
+    await cache.initialize();
+  });
+
+  tearDown(() async {
+    if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  test('listing cache returns fresh data then marks it stale', () async {
+    final entries = [
+      const RemoteFileEntry(name: 'photo.jpg', path: 'Photos/photo.jpg', isDirectory: false, sizeBytes: 12),
+    ];
+    await cache.putListing('profile|/Photos', entries);
+
+    final fresh = await cache.getListing('profile|/Photos');
+    expect(fresh, isNotNull);
+    expect(fresh!.isStale, isFalse);
+    expect(fresh.entries.single.name, 'photo.jpg');
+
+    now = now.add(const Duration(minutes: 6));
+    final stale = await cache.getListing('profile|/Photos');
+    expect(stale, isNotNull);
+    expect(stale!.isStale, isTrue);
+    expect(stale.fetchedAt, DateTime.utc(2026, 1, 1));
+  });
+
+  test('listing keys are isolated', () async {
+    await cache.putListing('profile-a|/Photos', [
+      const RemoteFileEntry(name: 'a.jpg', path: 'a.jpg', isDirectory: false),
+    ]);
+    expect(await cache.getListing('profile-b|/Photos'), isNull);
+  });
+
+  test('thumbnail cache enforces size cap and evicts least recently used', () async {
+    await cache.putThumbnail('one', [1, 2, 3]);
+    now = now.add(const Duration(seconds: 1));
+    await cache.putThumbnail('two', [4, 5, 6]);
+
+    expect(await cache.getThumbnail('one'), isNull);
+    expect(await cache.getThumbnail('two'), [4, 5, 6]);
+    expect(await cache.thumbnailBytesUsed(), 3);
+  });
+
+  test('oversized thumbnail is not cached', () async {
+    await cache.putThumbnail('large', [1, 2, 3, 4, 5, 6]);
+    expect(await cache.getThumbnail('large'), isNull);
+    expect(await cache.thumbnailBytesUsed(), 0);
+  });
+
+  test('cache cleanup cannot touch sibling durable data or partials', () async {
+    final durable = File('${root.path}/durable-state.db');
+    final partial = File('${root.path}/download.part');
+    await durable.writeAsString('persistent');
+    await partial.writeAsString('partial-transfer');
+
+    await cache.putThumbnail('a', [1, 2, 3, 4]);
+    await cache.putThumbnail('b', [5, 6, 7, 8]);
+
+    expect(await durable.readAsString(), 'persistent');
+    expect(await partial.readAsString(), 'partial-transfer');
+  });
+}
