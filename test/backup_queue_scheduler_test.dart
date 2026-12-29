@@ -238,4 +238,41 @@ void main() {
   });
 
 
+
+  test('concurrent backup scans deduplicate the same candidate safely', () async {
+    final queue = TransferQueueManager(store: _MemoryQueueStore());
+    final planner = BackupPlanner(manifest: _EmptyManifest());
+    final item = await planner.evaluate(
+      profileId: 'nas-profile',
+      fingerprint: BackupFileFingerprint(
+        sourceId: 'photo:concurrent',
+        localPath: '/phone/DCIM/concurrent.jpg',
+        sha256: 'e' * 64,
+        sizeBytes: 4096,
+        lastModified: DateTime.utc(2026, 12, 29),
+      ),
+      remotePath: '/Photos/concurrent.jpg',
+    );
+    final scheduler = BackupQueueScheduler(
+      queue: queue,
+      resolveKind: (_) => TransferKind.backupPhoto,
+    );
+
+    final results = await Future.wait([
+      scheduler.enqueueCandidates(
+        candidates: [item],
+        profileId: 'nas-profile',
+        folderBinding: _binding('nas-profile'),
+      ),
+      scheduler.enqueueCandidates(
+        candidates: [item],
+        profileId: 'nas-profile',
+        folderBinding: _binding('nas-profile'),
+      ),
+    ]);
+
+    expect(results.fold<int>(0, (sum, result) => sum + result.enqueued), 1);
+    expect(results.fold<int>(0, (sum, result) => sum + result.alreadyQueued), 1);
+    expect(await queue.list(), hasLength(1));
+  });
 }
