@@ -14,17 +14,20 @@ class DisposableCache {
   DisposableCache({
     required Directory cacheDirectory,
     this.listingTtl = const Duration(minutes: 5),
+    this.maxListingEntries = 200,
     this.maxThumbnailBytes = 64 * 1024 * 1024,
     DateTime Function()? clock,
   }) : _root = cacheDirectory,
        _clock = clock ?? DateTime.now {
-    if (listingTtl.isNegative || maxThumbnailBytes < 0) {
+    if (listingTtl.isNegative || maxListingEntries < 1 || maxThumbnailBytes < 0) {
       throw ArgumentError('Invalid disposable cache limits.');
     }
   }
 
   final Directory _root;
   final Duration listingTtl;
+  /// Hard cap prevents old directory snapshots accumulating indefinitely.
+  final int maxListingEntries;
   final int maxThumbnailBytes;
   final DateTime Function() _clock;
 
@@ -53,10 +56,10 @@ class DisposableCache {
         'modified_at': entry.modifiedAt?.toUtc().toIso8601String(),
       }).toList(),
     };
-    await _writeAtomically(
-      File(p.join(_listings.path, '${_key(key)}.json')),
-      utf8.encode(jsonEncode(payload)),
-    );
+    final target = File(p.join(_listings.path, '${_key(key)}.json'));
+    await _writeAtomically(target, utf8.encode(jsonEncode(payload)));
+    await target.setLastModified(_clock());
+    await _trimListings();
   }
 
   Future<CachedListing?> getListing(String key) async {
@@ -80,6 +83,7 @@ class DisposableCache {
       }).toList(growable: false);
       // Use one clock sample to avoid inconsistent TTL decisions at a boundary.
       final now = _clock().toUtc();
+      await file.setLastModified(now);
       return CachedListing(
         entries: List.unmodifiable(entries),
         fetchedAt: fetchedAt,
@@ -148,6 +152,34 @@ class DisposableCache {
       if (entity is File) total += await entity.length();
     }
     return total;
+  }
+
+  Future<void> _trimListings() async {
+    // Listing snapshots are disposable. Keep a bounded LRU set so browsing
+    // many directories cannot grow the cache without limit.
+    try {
+      final records = <({File file, DateTime touched})>[];
+      if (await _listings.exists()) {
+        await for (final entity in _listings.list(followLinks: false)) {
+          if (entity is! File || !entity.path.endsWith('.json')) continue;
+          try {
+            records.add((file: entity, touched: await entity.lastModified()));
+          } on FileSystemException {
+            // A concurrent replacement/eviction may remove this entry.
+          }
+        }
+      }
+      records.sort((a, b) => b.touched.compareTo(a.touched));
+      for (final record in records.skip(maxListingEntries)) {
+        try {
+          await record.file.delete();
+        } on FileSystemException {
+          // Continue evicting other stale entries.
+        }
+      }
+    } on FileSystemException {
+      // Cache maintenance must never break directory browsing.
+    }
   }
 
   Future<void> _trimThumbnails() async {
