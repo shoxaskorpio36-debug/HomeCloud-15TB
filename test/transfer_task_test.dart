@@ -44,4 +44,28 @@ void main() {
     expect(task.progress, 1);
     expect(task.isTerminal, isTrue);
   });
+  test('copyWith can clear completedAt when a task is retried', () {
+    final now = DateTime.utc(2026, 12, 29);
+    final task = TransferTask(
+      id: 'done',
+      profileId: 'nas',
+      sourcePath: 'a',
+      remotePath: 'b',
+      fileName: 'a',
+      kind: TransferKind.upload,
+      status: TransferStatus.completed,
+      totalBytes: 100,
+      transferredBytes: 100,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: now,
+    );
+
+    final retried = task.copyWith(
+      status: TransferStatus.queued,
+      clearCompletedAt: true,
+    );
+    expect(retried.completedAt, isNull);
+  });
+
 }
