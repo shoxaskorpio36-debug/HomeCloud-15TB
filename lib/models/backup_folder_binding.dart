@@ -56,6 +56,12 @@ class BackupFolderBinding {
         sharedFolders.toSet().length != sharedFolders.length) {
       throw ArgumentError('Папки категорий должны быть разными.');
     }
+    if (_hasOverlappingFolders(deviceFolders) ||
+        _hasOverlappingFolders(sharedFolders)) {
+      throw ArgumentError(
+        'Папки категорий не должны содержать друг друга.',
+      );
+    }
     if (deviceFolders.any((path) => !_isStrictChild(path, deviceRoot))) {
       throw ArgumentError('Папки устройства должны находиться внутри его собственного раздела.');
     }
@@ -81,6 +87,18 @@ class BackupFolderBinding {
       throw ArgumentError.value(value, field, 'Путь не должен содержать . или ..');
     }
     return meaningful.join('/');
+  }
+
+  static bool _hasOverlappingFolders(List<String> paths) {
+    for (var i = 0; i < paths.length; i++) {
+      for (var j = i + 1; j < paths.length; j++) {
+        if (_isSameOrChild(paths[i], paths[j]) ||
+            _isSameOrChild(paths[j], paths[i])) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static bool _isStrictChild(String candidate, String parent) =>
