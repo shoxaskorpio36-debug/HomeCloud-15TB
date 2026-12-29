@@ -26,6 +26,20 @@ class TransferQueueManager {
     return completer.future;
   }
 
+  int _comparePending(TransferTask a, TransferTask b) {
+    final priorityOrder = a.priority.index.compareTo(b.priority.index);
+    if (priorityOrder != 0) return priorityOrder;
+    final aUnknown = a.totalBytes <= 0;
+    final bUnknown = b.totalBytes <= 0;
+    if (aUnknown != bUnknown) return aUnknown ? 1 : -1;
+    if (!aUnknown) {
+      final sizeOrder = a.totalBytes.compareTo(b.totalBytes);
+      if (sizeOrder != 0) return sizeOrder;
+    }
+    final createdOrder = a.createdAt.compareTo(b.createdAt);
+    return createdOrder != 0 ? createdOrder : a.id.compareTo(b.id);
+  }
+
   /// Returns the current queue without changing live task states.
   Future<List<TransferTask>> list() => _serialized(() => _store.load());
 
@@ -38,17 +52,7 @@ class TransferQueueManager {
       task.status == TransferStatus.retrying
     ).toList();
     if (pending.isEmpty) return null;
-    pending.sort((a, b) {
-      final aUnknown = a.totalBytes <= 0;
-      final bUnknown = b.totalBytes <= 0;
-      if (aUnknown != bUnknown) return aUnknown ? 1 : -1;
-      if (!aUnknown) {
-        final sizeOrder = a.totalBytes.compareTo(b.totalBytes);
-        if (sizeOrder != 0) return sizeOrder;
-      }
-      final createdOrder = a.createdAt.compareTo(b.createdAt);
-      return createdOrder != 0 ? createdOrder : a.id.compareTo(b.id);
-    });
+    pending.sort(_comparePending);
     return pending.first;
   });
 
