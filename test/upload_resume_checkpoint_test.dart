@@ -89,14 +89,14 @@ void main() {
     test('rejects changed source even when size is unchanged', () {
       expect(evaluate(makeCheckpoint(), current(modified: 123456790)),
           UploadResumeDecision.sourceChanged);
-      expect(evaluate(makeCheckpoint(), current(hash: 'c' * 64)),
+      expect(evaluate(makeCheckpoint(), current(hash: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc')),
           UploadResumeDecision.sourceChanged);
     });
 
     test('requires exact remote staging length and prefix digest', () {
       expect(evaluate(makeCheckpoint(), current(remoteLength: 1023)),
           UploadResumeDecision.remoteLengthMismatch);
-      expect(evaluate(makeCheckpoint(), current(remotePrefix: 'd' * 64)),
+      expect(evaluate(makeCheckpoint(), current(remotePrefix: 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd')),
           UploadResumeDecision.remotePrefixMismatch);
     });
 
