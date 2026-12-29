@@ -496,6 +496,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
 
     File? stagedFile;
     String? activeTaskId;
+    Future<void> progressWrites = Future<void>.value();
     final queue = TransferQueueManager();
     try {
       File? localFile = selected.path == null ? null : File(selected.path!);
@@ -570,14 +571,18 @@ class _FileManagerPageState extends State<FileManagerPage> {
         remoteFileName: selected.name,
         remoteDirectory: targetFolder.path,
         onProgress: (sent, total) {
+          progressWrites = progressWrites.then(
+            (_) => queue.updateProgress(taskId, sent),
+          );
           if (!mounted) return;
           setState(() {
             uploadSent = sent;
             uploadTotal = total;
           });
-          unawaited(queue.updateProgress(taskId, sent).then<void>((_) {}).catchError((_) {}));
         },
       ).timeout(const Duration(minutes: 31));
+      // Persist the final reported offset before marking the upload complete.
+      await progressWrites;
       await queue.complete(taskId);
 
       if (!mounted) return;
