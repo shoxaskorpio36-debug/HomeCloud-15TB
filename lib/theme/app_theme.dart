@@ -114,6 +114,7 @@ class AppThemeCatalog {
       useMaterial3: true,
       scaffoldBackgroundColor: background,
       colorScheme: scheme,
+      extensions: <ThemeExtension<dynamic>>[palette],
       appBarTheme: AppBarTheme(
         backgroundColor: background,
         foregroundColor: Colors.white,
