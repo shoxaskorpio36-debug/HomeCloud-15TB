@@ -15,6 +15,21 @@ void main() {
       expect(entry.sizeBytes, 1024);
     });
 
+    test('sorts folders first and names case-insensitively', () {
+      const entries = [
+        RemoteFileEntry(name: 'zeta.txt', path: 'zeta.txt', isDirectory: false),
+        RemoteFileEntry(name: 'beta', path: 'beta', isDirectory: true),
+        RemoteFileEntry(name: 'Alpha.txt', path: 'Alpha.txt', isDirectory: false),
+        RemoteFileEntry(name: 'alpha', path: 'alpha', isDirectory: true),
+      ];
+
+      final sorted = RemoteFileEntry.sortForDisplay(entries);
+
+      expect(sorted.map((entry) => entry.name).toList(),
+          ['alpha', 'beta', 'Alpha.txt', 'zeta.txt']);
+      expect(() => sorted.add(entries.first), throwsUnsupportedError);
+    });
+
     test('identifies directories', () {
       const entry = RemoteFileEntry(
         name: 'Photos',
