@@ -1447,7 +1447,7 @@ class SettingsPage extends StatelessWidget {
       const SizedBox(height: 8),
       Text(themeStyle.description(language), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       const SizedBox(height: 22),
-      Text(_tr(context, 'СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', 'NETWORK CONNECTIONS'), style: const TextStyle(color: _cyan, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+      Text(_tr(context, 'СЕТЕВЫЕ ПОДКЛЮЧЕНИЯ', 'NETWORK CONNECTIONS'), style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       const SizedBox(height: 8),
       Text(_tr(context, 'Добавляйте несколько серверов и выбирайте подходящий протокол.', 'Add multiple servers and choose the connection you need.'), style: TextStyle(color: palette.muted)),
       const SizedBox(height: 14),
