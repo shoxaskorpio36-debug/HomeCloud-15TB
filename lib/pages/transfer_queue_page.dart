@@ -130,7 +130,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
             if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
               const Center(child: Padding(
                 padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(color: _cyan),
+                child: CircularProgressIndicator(color: Theme.of(context).extension<AppThemePalette>()?.primary ?? _cyan),
               ))
             else if (snapshot.hasError)
               _QueuePanel(child: Text(
@@ -185,7 +185,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                       ),
                     ]),
                     const SizedBox(height: 8),
-                    Text(_kind(context, task.kind), style: const TextStyle(color: _muted, fontSize: 12)),
+                    Text(_kind(context, task.kind), style: TextStyle(color: Theme.of(context).extension<AppThemePalette>()?.muted ?? _muted, fontSize: 12)),
                     const SizedBox(height: 11),
                     ClipRRect(borderRadius: BorderRadius.circular(10), child: LinearProgressIndicator(
                       minHeight: 7,
@@ -196,7 +196,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                     const SizedBox(height: 7),
                     Row(children: [
                       Text('${_size(task.transferredBytes)} / ${_size(task.totalBytes)}',
-                          style: const TextStyle(color: _muted, fontSize: 11)),
+                          style: TextStyle(color: Theme.of(context).extension<AppThemePalette>()?.muted ?? _muted, fontSize: 11)),
                       const Spacer(),
                       Text('${(progress * 100).toStringAsFixed(0)}%',
                           style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
@@ -247,7 +247,7 @@ class _TransferQueuePageState extends State<TransferQueuePage> {
                           task.kind == TransferKind.download
                               ? 'Transfer stopped. For SMB, the partial file is retained; resume validates the existing data.'
                               : 'Transfer stopped. Retrying uploads requires additional safety validation.'),
-                          style: const TextStyle(color: _muted, fontSize: 11, height: 1.35)),
+                          style: TextStyle(color: Theme.of(context).extension<AppThemePalette>()?.muted ?? _muted, fontSize: 11, height: 1.35)),
                     ],
                   ])),
                 );
