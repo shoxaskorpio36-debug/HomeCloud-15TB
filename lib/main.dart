@@ -551,7 +551,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       }
 
       activeTaskId = sha256.convert(utf8.encode(
-        'upload|${_profileKey(p)}|${targetFolder.path}/${selected.name}',
+        'upload|${_profileKey(p)}|${targetFolder.path}/${selected.name}|${DateTime.now().microsecondsSinceEpoch}',
       )).toString();
       await queue.enqueue(TransferTask(
         id: activeTaskId!, profileId: _profileKey(p), sourcePath: localFile.path,
@@ -639,12 +639,25 @@ class _FileManagerPageState extends State<FileManagerPage> {
       activeTaskId = sha256.convert(utf8.encode(
         'download|${_profileKey(p)}|${entry.path}',
       )).toString();
-      await queue.enqueue(TransferTask(
-        id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
-        remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
-        status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
-        createdAt: DateTime.now(), updatedAt: DateTime.now(),
-      ));
+      final existingTask = (await queue.list()).where((task) => task.id == activeTaskId).firstOrNull;
+      if (existingTask == null) {
+        await queue.enqueue(TransferTask(
+          id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
+          remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
+          status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
+          createdAt: DateTime.now(), updatedAt: DateTime.now(),
+        ));
+      } else if (existingTask.status == TransferStatus.completed) {
+        await queue.remove(activeTaskId!);
+        await queue.enqueue(TransferTask(
+          id: activeTaskId!, profileId: _profileKey(p), sourcePath: entry.path,
+          remotePath: entry.path, fileName: entry.name, kind: TransferKind.download,
+          status: TransferStatus.queued, totalBytes: entry.sizeBytes ?? 0,
+          createdAt: DateTime.now(), updatedAt: DateTime.now(),
+        ));
+      } else if (existingTask.status == TransferStatus.paused || existingTask.status == TransferStatus.failed) {
+        await queue.retry(activeTaskId!);
+      }
       await queue.markRunning(activeTaskId!);
       await _service.downloadFile(
         CloudConnection(
