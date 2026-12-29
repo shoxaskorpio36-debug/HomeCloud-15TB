@@ -707,11 +707,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
                 downloadReceived = received;
                 downloadTotal = total;
               });
-              if (entry.sizeBytes != null) {
-                progressWrites = progressWrites.then(
-                  (_) => reportProgress(received),
-                );
-              }
+              // Persist measured byte offsets even when the server does not
+              // provide a total size. The queue keeps progress indeterminate
+              // but retains the real offset for recovery and resume.
+              progressWrites = progressWrites.then(
+                (_) => reportProgress(received),
+              );
             },
           );
           // Flush measured offsets before the dispatcher completes the task.
