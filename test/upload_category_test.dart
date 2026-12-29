@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homecloud15tb/models/upload_category.dart';
+import 'package:homecloud15tb/cloud_storage_service.dart';
 
 void main() {
   group('UploadCategoryClassifier', () {
@@ -21,6 +22,13 @@ void main() {
     test('routes unknown formats to other', () {
       expect(UploadCategoryClassifier.classify('archive.zip').category, UploadCategory.other);
       expect(UploadCategoryClassifier.classify('README').category, UploadCategory.other);
+    });
+
+    test('SMB safe exclusive upload size is limited to 1 MiB', () {
+      expect(CloudStorageService.canSafelyUploadSize(0), isTrue);
+      expect(CloudStorageService.canSafelyUploadSize(1024 * 1024), isTrue);
+      expect(CloudStorageService.canSafelyUploadSize(1024 * 1024 + 1), isFalse);
+      expect(CloudStorageService.canSafelyUploadSize(-1), isFalse);
     });
 
     test('uses only folders that already exist', () {
