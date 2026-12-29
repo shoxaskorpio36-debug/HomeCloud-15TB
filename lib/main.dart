@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'cloud_storage_service.dart';
 import 'models/remote_file_entry.dart';
 import 'models/upload_category.dart';
+import 'pages/transfer_queue_page.dart';
 
 const _bg = Color(0xFF030912);
 const _panel = Color(0xFF071727);
@@ -146,7 +147,7 @@ class _HomeShellState extends State<HomeShell> {
       HomePage(profile: profiles.isEmpty ? null : profiles.last),
       FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
-      SimplePage(title: _tr(context, 'Загрузка', 'Transfers'), icon: Icons.cloud_upload_outlined, message: _tr(context, 'Очередь передач пока пуста.', 'The transfer queue is currently empty.')),
+      const TransferQueuePage(),
       SettingsPage(profiles: profiles, onAdd: _addProfile, onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); }, onLanguageChanged: widget.onLanguageChanged),
     ];
     return Scaffold(
