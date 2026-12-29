@@ -75,13 +75,14 @@ class AppThemeCatalog {
   static const storageKey = 'home_cloud_theme_v1';
 
   static ThemeData theme(AppThemeStyle style) {
-    final (background, surface, primary, secondary, outline) = switch (style) {
+    final (background, surface, primary, secondary, outline, muted) = switch (style) {
       AppThemeStyle.darkTech => (
         const Color(0xFF030912),
         const Color(0xFF071727),
         const Color(0xFF00D9F5),
         const Color(0xFFB44BFF),
         const Color(0xFF17445A),
+        const Color(0xFF9CB3C8),
       ),
       AppThemeStyle.midnight => (
         const Color(0xFF100B1C),
@@ -89,6 +90,7 @@ class AppThemeCatalog {
         const Color(0xFFC69BFF),
         const Color(0xFF6DDAFF),
         const Color(0xFF493568),
+        const Color(0xFFC0B2D8),
       ),
       AppThemeStyle.graphite => (
         const Color(0xFF111418),
@@ -96,11 +98,12 @@ class AppThemeCatalog {
         const Color(0xFF79B8FF),
         const Color(0xFF75D6C2),
         const Color(0xFF3B4855),
+        const Color(0xFFADB9C6),
       ),
     };
     final palette = AppThemePalette(
       background: background, surface: surface, primary: primary,
-      secondary: secondary, outline: outline, muted: const Color(0xFF9CB3C8),
+      secondary: secondary, outline: outline, muted: muted,
     );
     final scheme = ColorScheme.fromSeed(
       seedColor: primary,
@@ -129,8 +132,7 @@ class AppThemeCatalog {
         backgroundColor: surface,
         indicatorColor: primary.withValues(alpha: .16),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-          color: states.contains(WidgetState.selected)
-              ? primary : const Color(0xFF9CB3C8),
+          color: states.contains(WidgetState.selected) ? primary : muted,
           fontSize: 11,
           fontWeight: FontWeight.w600,
         )),
