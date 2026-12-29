@@ -331,8 +331,11 @@ class CloudStorageService {
       if (bytes.isEmpty) {
         throw StateError('Не удалось проверить уже скачанную часть файла.');
       }
+      if (bytes.length > remaining) {
+        throw StateError('SMB-сервер вернул лишние данные при проверке целостности файла.');
+      }
       converter.add(bytes);
-      position = (position + bytes.length.toInt()).toInt();
+      position += bytes.length;
     }
     converter.close();
     return sink.digest.toString();
