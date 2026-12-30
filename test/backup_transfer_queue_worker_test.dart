@@ -242,7 +242,7 @@ void main() {
     );
 
     await worker.start();
-    await _waitFor(() asyncStatusIsFailed(queue, 'backup-error-hook'));
+    await _waitFor(() => asyncStatusIsFailed(queue, 'backup-error-hook'));
 
     expect((await queue.list()).single.status, TransferStatus.failed);
     expect(await queue.runningCount(), 0);
