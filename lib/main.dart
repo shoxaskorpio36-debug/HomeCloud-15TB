@@ -15,6 +15,9 @@ import 'models/transfer_task.dart';
 import 'pages/transfer_queue_page.dart';
 import 'models/upload_category.dart';
 import 'services/transfer_queue_manager.dart';
+import 'services/backup_transfer_queue_worker.dart';
+import 'services/backup_transfer_executor.dart';
+import 'services/backup_manifest_store.dart';
 import 'services/transfer_dispatcher.dart';
 import 'services/transfer_control.dart';
 import 'services/disposable_cache.dart';
@@ -39,12 +42,90 @@ Future<void> main() async {
   // This prevents a fresh transfer from racing startup recovery.
   try {
     await _transferQueue.recoverInterruptedTasks();
+    try {
+      await _attachPendingBackupTransfers();
+    } catch (error, stackTrace) {
+      // A backup profile or credential may be temporarily unavailable.
+      // Keep the app usable; queued backup jobs remain persisted for retry.
+      debugPrint('Home Cloud backup worker startup failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
     runApp(const HomeCloudApp());
   } catch (error, stackTrace) {
     debugPrint('Home Cloud transfer queue recovery failed: $error');
     debugPrintStack(stackTrace: stackTrace);
     runApp(QueueRecoveryFailureApp(error: error.toString()));
   }
+}
+
+Future<void> _attachPendingBackupTransfers() async {
+  final pending = await _transferQueue.list();
+  final hasPendingBackup = pending.any((task) =>
+      (task.kind == TransferKind.backupPhoto ||
+       task.kind == TransferKind.backupVideo ||
+       task.kind == TransferKind.backupDocument) &&
+      (task.status == TransferStatus.queued ||
+       task.status == TransferStatus.retrying));
+  if (!hasPendingBackup) return;
+
+  final prefs = await SharedPreferences.getInstance();
+  final rawProfiles = prefs.getString('storage_profiles');
+  if (rawProfiles == null) {
+    throw StateError('Не найдены сохранённые профили хранилища для резервных копий.');
+  }
+  final decodedProfiles = jsonDecode(rawProfiles);
+  if (decodedProfiles is! List) {
+    throw StateError('Список профилей хранилища имеет неверный формат.');
+  }
+  final profiles = decodedProfiles
+      .map((item) => StorageProfile.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ))
+      .toList();
+  const secure = FlutterSecureStorage();
+  final manifest = await BackupManifestStore.open();
+  final gateway = CloudStorageBackupUploadGateway(
+    storage: CloudStorageService(),
+    resolveConnection: (profileId) async {
+      StorageProfile? profile;
+      for (final candidate in profiles) {
+        final key = '${candidate.protocol.name}|${candidate.host}|${candidate.port}|${candidate.share}|${candidate.username}';
+        if (key == profileId) {
+          profile = candidate;
+          break;
+        }
+      }
+      if (profile == null) {
+        throw StateError('Профиль хранилища для задачи резервного копирования не найден.');
+      }
+      final password = await secure.read(key: _credentialKey(profile));
+      if (password == null) {
+        throw StateError('Пароль профиля не найден в защищённом хранилище.');
+      }
+      return CloudConnection(
+        protocol: CloudProtocol.values.byName(profile.protocol.name),
+        host: profile.host,
+        port: int.tryParse(profile.port) ?? profile.protocol.defaultPort,
+        username: profile.username,
+        password: password,
+        path: profile.share,
+        expectedHostFingerprint: profile.hostFingerprint,
+      );
+    },
+  );
+  final worker = BackupTransferQueueWorker(
+    queue: _transferQueue,
+    dispatcher: _transferDispatcher,
+    executor: BackupTransferExecutor(
+      gateway: gateway,
+      manifest: manifest,
+    ),
+    onTaskError: (task, error, stackTrace) {
+      debugPrint('Home Cloud backup task ${task.id} failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    },
+  );
+  await worker.attachPendingBackups();
 }
 
 String _tr(BuildContext context, String ru, String en) =>
