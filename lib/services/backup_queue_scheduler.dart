@@ -137,6 +137,8 @@ class BackupQueueScheduler {
           sourcePath: fingerprint.localPath,
           remotePath: remotePath,
           fileName: name,
+          sourceId: fingerprint.sourceId,
+          sha256: fingerprint.sha256,
           kind: kind,
           priority: TransferPriority.automatic,
           status: TransferStatus.queued,
