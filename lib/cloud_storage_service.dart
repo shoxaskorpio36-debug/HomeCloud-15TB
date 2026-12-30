@@ -94,12 +94,12 @@ class CloudStorageService {
     if (control != null && resumeFilePath == null) {
       throw ArgumentError('Для безопасной приостановки требуется постоянный путь частичного файла.');
     }
-    if (control != null && c.protocol != CloudProtocol.smb) {
+    if (control != null && !capabilitiesFor(c.protocol).resumableDownload) {
       throw UnsupportedError('Кооперативная приостановка пока поддерживается только для возобновляемой передачи SMB.');
     }
     if (resumeFilePath != null) {
-      if (c.protocol != CloudProtocol.smb) {
-        throw UnsupportedError('Возобновление с места обрыва пока реализуется для SMB. Для этого протокола используйте обычное скачивание.');
+      if (!capabilitiesFor(c.protocol).resumableDownload) {
+        throw UnsupportedError('Возобновление с места обрыва пока не подтверждено для этого протокола. Используйте обычное скачивание.');
       }
       return _downloadSmbResumable(
         c, remotePath: safeRemotePath, partialPath: resumeFilePath,
@@ -330,9 +330,9 @@ class CloudStorageService {
     required String remoteDirectory,
     void Function(int sent, int total)? onProgress,
   }) async {
-    if (c.protocol != CloudProtocol.smb) {
+    if (!capabilitiesFor(c.protocol).safeNewFileUpload) {
       throw UnsupportedError(
-        'Безопасная загрузка без перезаписи пока подтверждена только для SMB. '
+        'Безопасная загрузка без перезаписи пока не подтверждена для этого протокола. '
         'Для остальных протоколов функция временно заблокирована.',
       );
     }
