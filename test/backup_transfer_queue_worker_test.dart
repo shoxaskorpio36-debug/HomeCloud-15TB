@@ -225,6 +225,7 @@ void main() {
       priority: TransferPriority.automatic,
       status: TransferStatus.queued,
       totalBytes: 3,
+      maxAttempts: 1,
       createdAt: now,
       updatedAt: now,
     ));
