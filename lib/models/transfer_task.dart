@@ -9,6 +9,9 @@ class TransferTask {
   final String sourcePath;
   final String remotePath;
   final String fileName;
+  /// Stable source identifier and content fingerprint for backup tasks.
+  final String? sourceId;
+  final String? sha256;
   final TransferKind kind;
   final TransferPriority priority;
   final TransferStatus status;
@@ -27,6 +30,8 @@ class TransferTask {
     required this.sourcePath,
     required this.remotePath,
     required this.fileName,
+    this.sourceId,
+    this.sha256,
     required this.kind,
     this.priority = TransferPriority.manual,
     required this.status,
@@ -62,6 +67,8 @@ class TransferTask {
     sourcePath: sourcePath,
     remotePath: remotePath,
     fileName: fileName,
+    sourceId: sourceId,
+    sha256: sha256,
     kind: kind,
     priority: priority,
     status: status ?? this.status,
@@ -77,7 +84,8 @@ class TransferTask {
 
   Map<String, Object?> toJson() => {
     'id': id, 'profileId': profileId, 'sourcePath': sourcePath,
-    'remotePath': remotePath, 'fileName': fileName, 'kind': kind.name,
+    'remotePath': remotePath, 'fileName': fileName,
+    'sourceId': sourceId, 'sha256': sha256, 'kind': kind.name,
     'priority': priority.name, 'status': status.name, 'totalBytes': totalBytes,
     'transferredBytes': transferredBytes, 'attempts': attempts,
     'maxAttempts': maxAttempts, 'error': error,
@@ -92,6 +100,8 @@ class TransferTask {
     sourcePath: json['sourcePath'] as String,
     remotePath: json['remotePath'] as String,
     fileName: json['fileName'] as String,
+    sourceId: json['sourceId'] as String?,
+    sha256: json['sha256'] as String?,
     kind: TransferKind.values.byName(json['kind'] as String),
     priority: TransferPriority.values.firstWhere(
       (value) => value.name == json['priority'],
