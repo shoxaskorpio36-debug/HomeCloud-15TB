@@ -22,6 +22,29 @@ class CloudConnection {
   const CloudConnection({required this.protocol, required this.host, required this.port, required this.username, required this.password, required this.path, this.expectedHostFingerprint = ''});
 }
 
+/// Explicitly reports only operations whose safety is currently implemented
+/// by the production storage adapter. A false value means unsupported, not
+/// merely untested performance.
+class StorageProtocolCapabilities {
+  final bool download;
+  final bool resumableDownload;
+  final bool safeNewFileUpload;
+  final int? maxSafeNewFileUploadBytes;
+
+  const StorageProtocolCapabilities({
+    required this.download,
+    required this.resumableDownload,
+    required this.safeNewFileUpload,
+    this.maxSafeNewFileUploadBytes,
+  });
+
+  static const unsupported = StorageProtocolCapabilities(
+    download: false,
+    resumableDownload: false,
+    safeNewFileUpload: false,
+  );
+}
+
 class StorageCapacity {
   final int totalBytes;
   final int freeBytes;
@@ -31,6 +54,29 @@ class StorageCapacity {
 }
 
 class CloudStorageService {
+  /// Conservative, executable capability map. Do not infer upload-resume or
+  /// no-replace semantics from a protocol name alone.
+  static StorageProtocolCapabilities capabilitiesFor(CloudProtocol protocol) {
+    switch (protocol) {
+      case CloudProtocol.smb:
+        return const StorageProtocolCapabilities(
+          download: true,
+          resumableDownload: true,
+          safeNewFileUpload: true,
+          maxSafeNewFileUploadBytes: safeExclusiveUploadLimitBytes,
+        );
+      case CloudProtocol.webdav:
+      case CloudProtocol.sftp:
+      case CloudProtocol.ftp:
+      case CloudProtocol.ftps:
+        return const StorageProtocolCapabilities(
+          download: true,
+          resumableDownload: false,
+          safeNewFileUpload: false,
+        );
+    }
+  }
+
   /// Downloads one remote file to a new local file.
   /// The destination is created exclusively; existing local files are never overwritten.
   Future<File> downloadFile(
