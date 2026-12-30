@@ -338,7 +338,8 @@ class CloudStorageService {
     required String remoteDirectory,
     void Function(int sent, int total)? onProgress,
   }) async {
-    if (!capabilitiesFor(c.protocol).safeNewFileUpload) {
+    final capabilities = capabilitiesFor(c.protocol);
+    if (!capabilities.safeNewFileUpload) {
       throw UnsupportedError(
         'Безопасная загрузка без перезаписи пока не подтверждена для этого протокола. '
         'Для остальных протоколов функция временно заблокирована.',
@@ -352,11 +353,10 @@ class CloudStorageService {
       throw FileSystemException('Выбранный файл не найден', localFile.path);
     }
     final size = await localFile.length();
-    if (!canSafelyUploadSize(size)) {
+    if (!capabilities.allowsSafeNewFileUploadOf(size)) {
       throw UnsupportedError(
-        'Для строгой защиты от перезаписи сейчас разрешены файлы размером '
-        'не более 1 МиБ. Большие файлы будут включены после дополнительной '
-        'проверки безопасной атомарной записи на сервере.',
+        'Размер файла превышает подтверждённый безопасный предел для этого протокола. '
+        'Большие файлы будут включены после дополнительной проверки безопасной атомарной записи на сервере.',
       );
     }
     final fileName = remoteFileName ??
