@@ -31,11 +31,12 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
 
   tests:
+    needs: analyze
     name: Test group - ${{ matrix.group }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 9
+      max-parallel: 2
       matrix:
         include:
           - group: Queue and persistence
