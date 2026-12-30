@@ -10,6 +10,8 @@ void main() {
       sourcePath: '/phone/DCIM/photo.jpg',
       remotePath: '/Backup/photo.jpg',
       fileName: 'photo.jpg',
+      sourceId: 'photo:123',
+      sha256: 'a' * 64,
       kind: TransferKind.backupPhoto,
       status: TransferStatus.paused,
       totalBytes: 1000,
@@ -22,6 +24,8 @@ void main() {
     final restored = TransferTask.fromJson(task.toJson());
     expect(restored.id, task.id);
     expect(restored.kind, TransferKind.backupPhoto);
+    expect(restored.sourceId, 'photo:123');
+    expect(restored.sha256, 'a' * 64);
     expect(restored.status, TransferStatus.paused);
     expect(restored.transferredBytes, 400);
     expect(restored.progress, 0.4);
