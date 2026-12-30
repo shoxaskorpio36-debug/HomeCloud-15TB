@@ -54,9 +54,9 @@ class _Manifest implements BackupManifestWriter {
   }
 }
 
-Future<void> _waitFor(bool Function() condition) async {
+Future<void> _waitFor(FutureOr<bool> Function() condition) async {
   final deadline = DateTime.now().add(const Duration(seconds: 3));
-  while (!condition()) {
+  while (!await condition()) {
     if (DateTime.now().isAfter(deadline)) {
       throw TimeoutException('Condition was not reached');
     }
