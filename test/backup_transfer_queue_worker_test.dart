@@ -64,6 +64,16 @@ Future<void> _waitFor(bool Function() condition) async {
   }
 }
 
+
+Future<bool> asyncStatusIsFailed(
+  TransferQueueManager queue,
+  String taskId,
+) async {
+  final tasks = await queue.list();
+  return tasks.any((task) =>
+      task.id == taskId && task.status == TransferStatus.failed);
+}
+
 void main() {
   test('startup worker attaches persisted backup jobs to shared dispatcher', () async {
     final directory = await Directory.systemTemp.createTemp('backup_worker_');
@@ -196,6 +206,46 @@ void main() {
     } finally {
       await directory.delete(recursive: true);
     }
+  });
+
+
+  test('a throwing error callback cannot escape the background worker', () async {
+    final store = _MemoryStore();
+    final queue = TransferQueueManager(store: store);
+    final now = DateTime.utc(2026, 12, 30);
+    await queue.enqueue(TransferTask(
+      id: 'backup-error-hook',
+      profileId: 'nas',
+      sourcePath: '/missing/photo.jpg',
+      remotePath: 'Devices/Phone/Photos/photo.jpg',
+      fileName: 'photo.jpg',
+      sourceId: 'photo:missing',
+      sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      kind: TransferKind.backupPhoto,
+      priority: TransferPriority.automatic,
+      status: TransferStatus.queued,
+      totalBytes: 3,
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    final worker = BackupTransferQueueWorker(
+      queue: queue,
+      dispatcher: TransferDispatcher(queue: queue),
+      executor: BackupTransferExecutor(
+        gateway: _Gateway(),
+        manifest: _Manifest(),
+      ),
+      onTaskError: (task, error, stackTrace) {
+        throw StateError('telemetry callback failed');
+      },
+    );
+
+    await worker.start();
+    await _waitFor(() asyncStatusIsFailed(queue, 'backup-error-hook'));
+
+    expect((await queue.list()).single.status, TransferStatus.failed);
+    expect(await queue.runningCount(), 0);
   });
 
 }
