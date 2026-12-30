@@ -11,6 +11,8 @@ void main() {
     String id = 'upload-1',
     int offset = 1024,
     String prefix = digestA,
+    DateTime? updatedAt,
+    String finalFileName = 'backup.bin',
   }) {
     final time = DateTime.utc(2026, 12, 29);
     return UploadResumeCheckpoint(
@@ -19,7 +21,7 @@ void main() {
       hostFingerprint: 'pinned-host-1',
       shareName: 'Media',
       remoteDirectory: '/Incoming',
-      finalFileName: 'backup.bin',
+      finalFileName: finalFileName,
       stagingFileName: UploadResumeCheckpoint.stagingNameFor(id),
       sourcePath: '/storage/emulated/0/backup.bin',
       sourceSize: 4096,
@@ -29,7 +31,7 @@ void main() {
       confirmedPrefixSha256: prefix,
       chunkSize: 1024 * 1024,
       createdAt: time,
-      updatedAt: time,
+      updatedAt: updatedAt ?? time,
     );
   }
 
@@ -58,6 +60,36 @@ void main() {
       expect(restored, hasLength(1));
       expect(restored.single.confirmedOffset, 2048);
       expect(restored.single.confirmedPrefixSha256, digestB);
+    });
+
+    test('rejects confirmed progress rollback', () async {
+      final store = UploadResumeCheckpointStore();
+      await store.upsert(checkpoint(offset: 2048));
+      await expectLater(
+        store.upsert(checkpoint(offset: 1024)),
+        throwsStateError,
+      );
+      expect((await store.load()).single.confirmedOffset, 2048);
+    });
+
+    test('rejects changing transfer identity for an existing ID', () async {
+      final store = UploadResumeCheckpointStore();
+      await store.upsert(checkpoint(offset: 1024));
+      await expectLater(
+        store.upsert(checkpoint(offset: 2048, finalFileName: 'other.bin')),
+        throwsStateError,
+      );
+      expect((await store.load()).single.finalFileName, 'backup.bin');
+    });
+
+    test('rejects changing prefix hash without advancing offset', () async {
+      final store = UploadResumeCheckpointStore();
+      await store.upsert(checkpoint(offset: 1024, prefix: digestA));
+      await expectLater(
+        store.upsert(checkpoint(offset: 1024, prefix: digestB)),
+        throwsStateError,
+      );
+      expect((await store.load()).single.confirmedPrefixSha256, digestA);
     });
 
     test('keeps independent transfers and removes metadata only by ID', () async {
