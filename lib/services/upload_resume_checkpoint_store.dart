@@ -84,6 +84,36 @@ class UploadResumeCheckpointStore {
     if (index < 0) {
       items.add(checkpoint);
     } else {
+      final previous = items[index];
+      final identityChanged = previous.profileId != checkpoint.profileId ||
+          previous.hostFingerprint != checkpoint.hostFingerprint ||
+          previous.shareName != checkpoint.shareName ||
+          previous.remoteDirectory != checkpoint.remoteDirectory ||
+          previous.finalFileName != checkpoint.finalFileName ||
+          previous.stagingFileName != checkpoint.stagingFileName ||
+          previous.sourcePath != checkpoint.sourcePath ||
+          previous.sourceSize != checkpoint.sourceSize ||
+          previous.sourceModifiedMicros != checkpoint.sourceModifiedMicros ||
+          previous.sourceSha256 != checkpoint.sourceSha256 ||
+          previous.chunkSize != checkpoint.chunkSize ||
+          previous.createdAt != checkpoint.createdAt;
+      if (identityChanged) {
+        throw StateError(
+          'Нельзя изменить идентичность существующей контрольной точки загрузки.',
+        );
+      }
+      if (checkpoint.confirmedOffset < previous.confirmedOffset) {
+        throw StateError('Подтверждённый прогресс загрузки не может уменьшаться.');
+      }
+      if (checkpoint.confirmedOffset == previous.confirmedOffset &&
+          checkpoint.confirmedPrefixSha256 != previous.confirmedPrefixSha256) {
+        throw StateError(
+          'Хеш подтверждённого префикса не может измениться без продвижения смещения.',
+        );
+      }
+      if (checkpoint.updatedAt.isBefore(previous.updatedAt)) {
+        throw StateError('Время обновления контрольной точки не может уменьшаться.');
+      }
       items[index] = checkpoint;
     }
     await _saveUnlocked(items);
