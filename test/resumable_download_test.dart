@@ -301,6 +301,33 @@ void main() {
       expect(await partial.readAsBytes(), remote);
     });
 
+    test('releases the partial-file lock after a filesystem failure', () async {
+      final remote = <int>[4, 8, 15, 16];
+      await partial.create();
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remote.length,
+          chunkSize: 2,
+          readRemote: ({required int offset, required int length}) async =>
+              remote.sublist(offset, offset + length),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      await partial.delete();
+      await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 2,
+        readRemote: ({required int offset, required int length}) async =>
+            remote.sublist(offset, offset + length),
+      );
+
+      expect(await partial.readAsBytes(), remote);
+    });
+
     test('resumes correctly after multiple consecutive network interruptions', () async {
       final remote = List<int>.generate(53, (i) => (i * 7) % 256);
       final failedOffsets = <int>{10, 20, 30};
