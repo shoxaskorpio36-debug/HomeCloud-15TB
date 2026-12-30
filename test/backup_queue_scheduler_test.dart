@@ -91,6 +91,8 @@ void main() {
     expect(task.sourcePath, '/phone/DCIM/photo.jpg');
     expect(task.remotePath, 'Devices/Phone_A/Photos/photo.jpg');
     expect(task.totalBytes, 1234);
+    expect(task.sourceId, 'photo:1');
+    expect(task.sha256, 'a' * 64);
   });
 
 
