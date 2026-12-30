@@ -861,10 +861,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
   Future<void> _uploadFile() async {
     final p = widget.profile;
     if (p == null || uploading || downloadingPath != null) return;
-    if (p.protocol != StorageProtocol.smb) {
+    final capabilities = CloudStorageService.capabilitiesFor(
+      CloudProtocol.values.byName(p.protocol.name),
+    );
+    if (!capabilities.safeNewFileUpload) {
       _showUploadMessage(_tr(context,
-        'Загрузка пока доступна только для SMB-подключений.',
-        'Uploads are currently available only for SMB connections.'));
+        'Безопасная загрузка без перезаписи пока не поддерживается этим протоколом.',
+        'Safe no-overwrite uploads are not currently supported by this protocol.'));
       return;
     }
 
@@ -877,10 +880,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
         'Could not determine the selected file size.'));
       return;
     }
-    if (!CloudStorageService.canSafelyUploadSize(selectedSize)) {
+    final maxSafeUploadBytes = capabilities.maxSafeNewFileUploadBytes;
+    if (maxSafeUploadBytes == null || selectedSize > maxSafeUploadBytes) {
       _showUploadMessage(_tr(context,
-        'Сейчас безопасно разрешены только файлы до 1 МиБ. Большие файлы пока заблокированы.',
-        'Only files up to 1 MiB are currently allowed safely. Larger files are blocked for now.'));
+        'Размер файла превышает подтверждённый безопасный предел для этого протокола.',
+        'The file exceeds the verified safe upload limit for this protocol.'));
       return;
     }
 
@@ -1041,7 +1045,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       if (password == null) {
         throw StateError(_tr(context, 'Пароль профиля не найден. Проверьте подключение в настройках.', 'Profile password not found. Check the connection in Settings.'));
       }
-      if (p.protocol == StorageProtocol.smb) {
+      if (capabilities.resumableDownload) {
         final supportDirectory = await getApplicationSupportDirectory();
         final resumeDirectory = Directory('${supportDirectory.path}/homecloud-resume');
         await resumeDirectory.create(recursive: true);
@@ -1097,7 +1101,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
           remotePath: entry.path,
           destinationPath: temporary!.path,
           expectedSizeBytes: entry.sizeBytes,
-          resumeFilePath: p.protocol == StorageProtocol.smb ? temporary.path : null,
+          resumeFilePath: capabilities.resumableDownload ? temporary.path : null,
           onProgress: (received, total) {
             // Persist every measured offset even if this screen is disposed.
             // Transfer execution belongs to the app-scoped dispatcher, not
@@ -1116,7 +1120,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         await progressWrites;
       }
 
-      if (p.protocol == StorageProtocol.smb) {
+      if (capabilities.resumableDownload) {
         await _transferDispatcher.attachControlled(
           taskId,
           execute: (task, reportProgress, control) =>
@@ -1151,7 +1155,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         mimeType: 'application/octet-stream',
         dialogTitle: _tr(context, 'Сохранить файл на телефон', 'Save file to phone'),
       );
-      if (savedUri != null && p.protocol == StorageProtocol.smb &&
+      if (savedUri != null && capabilities.resumableDownload &&
           await temporary.exists()) {
         await temporary.delete();
       }
@@ -1173,7 +1177,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
       );
     } finally {
       if (temporary != null && await temporary.exists() &&
-          widget.profile?.protocol != StorageProtocol.smb) {
+          !(widget.profile != null &&
+              CloudStorageService.capabilitiesFor(
+                CloudProtocol.values.byName(widget.profile!.protocol.name),
+              ).resumableDownload)) {
         await temporary.delete();
       }
       if (mounted) {
@@ -1216,6 +1223,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppThemePalette>()!;
     final p = widget.profile;
+    final capabilities = p == null
+        ? StorageProtocolCapabilities.unsupported
+        : CloudStorageService.capabilitiesFor(
+            CloudProtocol.values.byName(p.protocol.name),
+          );
+    final canUpload = capabilities.safeNewFileUpload;
     final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
     final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
     final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];
@@ -1415,12 +1428,16 @@ class _FileManagerPageState extends State<FileManagerPage> {
           text: _tr(context, 'Чтобы скачать файл, нажмите значок стрелки справа от его строки. Сетевые оригиналы не изменяются.', 'To download a file, tap the arrow beside it. Files on the network drive are never modified.')),
         const SizedBox(height: 10),
         InkWell(
-          onTap: uploading || downloadingPath != null ? null : _uploadFile,
+          onTap: !canUpload || uploading || downloadingPath != null
+              ? null
+              : _uploadFile,
           borderRadius: BorderRadius.circular(17),
           child: _FileActionCard(
-            icon: Icons.upload_rounded,
-            label: _tr(context, 'Добавить файл', 'Add file'),
-            tint: palette.secondary,
+            icon: canUpload ? Icons.upload_rounded : Icons.lock_outline_rounded,
+            label: canUpload
+                ? _tr(context, 'Добавить файл', 'Add file')
+                : _tr(context, 'Загрузка недоступна', 'Uploads unavailable'),
+            tint: canUpload ? palette.secondary : palette.muted,
           ),
         ),
         const SizedBox(height: 10),
@@ -1428,8 +1445,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
           icon: Icons.auto_awesome_rounded,
           text: _tr(
             context,
-            'Загрузка сейчас доступна только по SMB и для файлов до 1 МиБ: библиотека подтверждает защиту от перезаписи для этого размера. Фото → $photoFolder, видео → $videoFolder, документы → $documentFolder. Используются только существующие папки.',
-            'Uploads are currently enabled only over SMB and for files up to 1 MiB: the library documents no-overwrite protection for this size. Photos → $photoFolder, videos → $videoFolder, documents → $documentFolder. Existing folders only.',
+            canUpload
+                ? 'Безопасная загрузка: до ${_formatSize(context, capabilities.maxSafeNewFileUploadBytes)}. Фото → $photoFolder, видео → $videoFolder, документы → $documentFolder. Используются только существующие папки.'
+                : 'Безопасная загрузка без перезаписи для этого протокола пока не подтверждена и отключена.',
+            canUpload
+                ? 'Safe uploads: up to ${_formatSize(context, capabilities.maxSafeNewFileUploadBytes)}. Photos → $photoFolder, videos → $videoFolder, documents → $documentFolder. Existing folders only.'
+                : 'Safe no-overwrite uploads are not yet verified for this protocol and are disabled.',
           ),
         ),
         const SizedBox(height: 14),
