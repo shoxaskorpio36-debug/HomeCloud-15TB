@@ -10,6 +10,7 @@ class _FakeGateway implements BackupUploadGateway {
   int calls = 0;
   bool shouldFail = false;
   Future<void> Function()? onUpload;
+  List<int>? progressEvents;
 
   @override
   Future<void> uploadAndVerify({
@@ -17,7 +18,9 @@ class _FakeGateway implements BackupUploadGateway {
     required void Function(int sentBytes, int totalBytes) onProgress,
   }) async {
     calls++;
-    onProgress(task.totalBytes, task.totalBytes);
+    for (final sent in progressEvents ?? [task.totalBytes]) {
+      onProgress(sent, task.totalBytes);
+    }
     await onUpload?.call();
     if (shouldFail) throw StateError('Remote verification failed');
   }
@@ -98,6 +101,27 @@ void main() {
     expect(manifest.entries.single.remotePath,
         'Devices/Phone_A/Photos/photo.jpg');
     expect(manifest.entries.single.verifiedAt, DateTime.utc(2026, 12, 30));
+  });
+
+  test('keeps persisted progress monotonic when gateway reports a restarted offset', () async {
+    gateway.progressEvents = [2, 1, 3, 0];
+    final progress = <int>[];
+
+    await executor.execute(task(), (bytes) async => progress.add(bytes));
+
+    expect(progress, [2, 3]);
+    expect(manifest.entries, hasLength(1));
+  });
+
+  test('rejects gateway progress outside the task byte range', () async {
+    gateway.progressEvents = [4];
+
+    await expectLater(
+      executor.execute(task(), (_) async {}),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(manifest.entries, isEmpty);
   });
 
   test('does not contact server when source fingerprint differs from queued hash', () async {
