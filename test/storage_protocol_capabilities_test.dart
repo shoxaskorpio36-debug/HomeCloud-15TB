@@ -18,6 +18,31 @@ void main() {
       );
     });
 
+    test('safe upload policy accepts only known non-negative sizes within the verified limit', () {
+      final smb = CloudStorageService.capabilitiesFor(CloudProtocol.smb);
+      final limit = CloudStorageService.safeExclusiveUploadLimitBytes;
+
+      expect(smb.allowsSafeNewFileUploadOf(0), isTrue);
+      expect(smb.allowsSafeNewFileUploadOf(limit), isTrue);
+      expect(smb.allowsSafeNewFileUploadOf(limit + 1), isFalse);
+      expect(smb.allowsSafeNewFileUploadOf(null), isFalse);
+      expect(smb.allowsSafeNewFileUploadOf(-1), isFalse);
+
+      for (final protocol in [
+        CloudProtocol.webdav,
+        CloudProtocol.sftp,
+        CloudProtocol.ftp,
+        CloudProtocol.ftps,
+      ]) {
+        expect(
+          CloudStorageService.capabilitiesFor(protocol)
+              .allowsSafeNewFileUploadOf(1),
+          isFalse,
+          reason: '$protocol must remain fail-closed',
+        );
+      }
+    });
+
     test('other protocols do not advertise unverified resume or safe upload', () {
       for (final protocol in [
         CloudProtocol.webdav,
