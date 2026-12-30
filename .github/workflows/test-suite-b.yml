@@ -1,0 +1,46 @@
+name: HomeCloud Android Test Suite B
+
+on:
+  push:
+    branches: [ main, master, 'feature/**' ]
+
+jobs:
+  tests:
+    name: Test group B - ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: Automatic backup policy
+            test_files: test/automatic_backup_policy_test.dart
+          - group: Automatic backup run ledger
+            test_files: test/automatic_backup_run_ledger_test.dart
+          - group: Automatic backup coordinator
+            test_files: test/automatic_backup_coordinator_test.dart
+          - group: App theme
+            test_files: test/app_theme_test.dart
+          - group: Backup settings
+            test_files: test/backup_settings_test.dart
+          - group: Upload category
+            test_files: test/upload_category_test.dart
+          - group: Upload resume checkpoint
+            test_files: test/upload_resume_checkpoint_test.dart
+          - group: Upload checkpoint store
+            test_files: test/upload_resume_checkpoint_store_test.dart
+          - group: Widget tests
+            test_files: test/widget_test.dart
+          - group: Backup file hashing
+            test_files: test/backup_file_hasher_test.dart
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Run test group
+        run: flutter test --no-pub ${{ matrix.test_files }}
