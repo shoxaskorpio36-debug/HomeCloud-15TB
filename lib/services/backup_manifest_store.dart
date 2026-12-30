@@ -7,6 +7,13 @@ import '../models/backup_manifest_entry.dart';
 /// Persistent index of files whose remote upload has been independently
 /// verified. Entries are isolated by storage profile as well as device source,
 /// content hash and destination path.
+abstract interface class BackupManifestWriter {
+  Future<void> recordVerified(
+    BackupManifestEntry entry, {
+    required bool remoteContentVerified,
+  });
+}
+
 abstract interface class BackupManifestRepository {
   Future<bool> contains({
     required String profileId,
@@ -17,7 +24,7 @@ abstract interface class BackupManifestRepository {
   });
 }
 
-class BackupManifestStore implements BackupManifestRepository {
+class BackupManifestStore implements BackupManifestRepository, BackupManifestWriter {
   static const _databaseName = 'home_cloud_backup_manifest.db';
   static const _table = 'verified_backups';
 
