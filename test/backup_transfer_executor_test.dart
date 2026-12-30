@@ -9,6 +9,7 @@ import 'package:homecloud15tb/services/backup_transfer_executor.dart';
 class _FakeGateway implements BackupUploadGateway {
   int calls = 0;
   bool shouldFail = false;
+  Future<void> Function()? onUpload;
 
   @override
   Future<void> uploadAndVerify({
@@ -17,6 +18,7 @@ class _FakeGateway implements BackupUploadGateway {
   }) async {
     calls++;
     onProgress(task.totalBytes, task.totalBytes);
+    await onUpload?.call();
     if (shouldFail) throw StateError('Remote verification failed');
   }
 }
@@ -105,6 +107,20 @@ void main() {
     );
 
     expect(gateway.calls, 0);
+    expect(manifest.entries, isEmpty);
+  });
+
+  test('does not record manifest when source changes during remote upload', () async {
+    gateway.onUpload = () async {
+      await source.writeAsString('changed');
+    };
+
+    await expectLater(
+      executor.execute(task(), (_) async {}),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(gateway.calls, 1);
     expect(manifest.entries, isEmpty);
   });
 
