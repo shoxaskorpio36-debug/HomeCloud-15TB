@@ -880,8 +880,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
         'Could not determine the selected file size.'));
       return;
     }
-    final maxSafeUploadBytes = capabilities.maxSafeNewFileUploadBytes;
-    if (maxSafeUploadBytes == null || selectedSize > maxSafeUploadBytes) {
+    if (!capabilities.allowsSafeNewFileUploadOf(selectedSize)) {
       _showUploadMessage(_tr(context,
         'Размер файла превышает подтверждённый безопасный предел для этого протокола.',
         'The file exceeds the verified safe upload limit for this protocol.'));
