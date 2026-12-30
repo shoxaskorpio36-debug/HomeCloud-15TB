@@ -38,6 +38,14 @@ class StorageProtocolCapabilities {
     this.maxSafeNewFileUploadBytes,
   });
 
+  /// True only when this protocol can safely create a new remote file
+  /// without replacing an existing one and the file fits its verified limit.
+  bool allowsSafeNewFileUploadOf(int? sizeBytes) {
+    final limit = maxSafeNewFileUploadBytes;
+    return safeNewFileUpload && sizeBytes != null && sizeBytes >= 0 &&
+        limit != null && sizeBytes <= limit;
+  }
+
   static const unsupported = StorageProtocolCapabilities(
     download: false,
     resumableDownload: false,
