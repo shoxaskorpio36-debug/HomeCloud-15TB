@@ -147,4 +147,55 @@ void main() {
     expect(gateway.started, isEmpty);
     expect((await queue.list()).single.status, TransferStatus.queued);
   });
+
+  test('startup recovers interrupted backup as paused without re-uploading', () async {
+    final directory = await Directory.systemTemp.createTemp('backup_recovery_');
+    try {
+      final file = File('${directory.path}/photo.jpg');
+      await file.writeAsString('abc');
+      final store = _MemoryStore();
+      final queue = TransferQueueManager(store: store);
+      final now = DateTime.utc(2026, 12, 30);
+      store.tasks = [
+        TransferTask(
+          id: 'interrupted-backup',
+          profileId: 'nas',
+          sourcePath: file.path,
+          remotePath: 'Devices/Phone/Photos/photo.jpg',
+          fileName: 'photo.jpg',
+          sourceId: 'photo:1',
+          sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+          kind: TransferKind.backupPhoto,
+          priority: TransferPriority.automatic,
+          status: TransferStatus.running,
+          totalBytes: 3,
+          transferredBytes: 2,
+          attempts: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+
+      final gateway = _Gateway();
+      final worker = BackupTransferQueueWorker(
+        queue: queue,
+        dispatcher: TransferDispatcher(queue: queue),
+        executor: BackupTransferExecutor(
+          gateway: gateway,
+          manifest: _Manifest(),
+          clock: () => now,
+        ),
+      );
+
+      await worker.start();
+
+      final recovered = (await queue.list()).single;
+      expect(recovered.status, TransferStatus.paused);
+      expect(recovered.transferredBytes, 2);
+      expect(gateway.started, isEmpty);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
 }
