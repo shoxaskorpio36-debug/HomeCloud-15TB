@@ -151,7 +151,10 @@ Future<void> _resumeSavedDownload(
     );
     return;
   }
-  if (task.kind != TransferKind.download || profile.protocol != StorageProtocol.smb) {
+  if (task.kind != TransferKind.download ||
+      !CloudStorageService.capabilitiesFor(
+        CloudProtocol.values.byName(profile.protocol.name),
+      ).resumableDownload) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Возобновление этой задачи пока не поддерживается.')),
     );
@@ -471,12 +474,16 @@ class _HomeShellState extends State<HomeShell> {
             profiles.any((profile) =>
                 '${profile.protocol.name}|${profile.host}|${profile.port}|${profile.share}|${profile.username}' ==
                     task.profileId &&
-                profile.protocol == StorageProtocol.smb),
+                CloudStorageService.capabilitiesFor(
+                  CloudProtocol.values.byName(profile.protocol.name),
+                ).resumableDownload),
         canPause: (task) => task.kind == TransferKind.download &&
             profiles.any((profile) =>
                 '${profile.protocol.name}|${profile.host}|${profile.port}|${profile.share}|${profile.username}' ==
                     task.profileId &&
-                profile.protocol == StorageProtocol.smb),
+                CloudStorageService.capabilitiesFor(
+                  CloudProtocol.values.byName(profile.protocol.name),
+                ).resumableDownload),
         onPause: (task) async {
           try {
             await _transferDispatcher.pause(task.id);
