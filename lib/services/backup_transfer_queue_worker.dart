@@ -66,7 +66,12 @@ class BackupTransferQueueWorker {
     } catch (error, stackTrace) {
       // The dispatcher has already persisted the failed/retrying state.
       // Keep the worker alive so one bad file cannot block other backups.
-      onTaskError?.call(task, error, stackTrace);
+      try {
+        onTaskError?.call(task, error, stackTrace);
+      } catch (_) {
+        // Observability hooks must never escape an unawaited worker task or
+        // interfere with scheduling/recovery of the remaining backup jobs.
+      }
     } finally {
       _attaching.remove(task.id);
     }
