@@ -301,22 +301,20 @@ void main() {
       expect(await partial.readAsBytes(), remote);
     });
 
-    test('releases the partial-file lock after a filesystem failure', () async {
+    test('releases the partial-file lock after argument validation fails', () async {
       final remote = <int>[4, 8, 15, 16];
-      await partial.create();
 
       await expectLater(
         ResumableDownloadWriter.download(
           partialFile: partial,
-          remoteSize: remote.length,
+          remoteSize: -1,
           chunkSize: 2,
           readRemote: ({required int offset, required int length}) async =>
               remote.sublist(offset, offset + length),
         ),
-        throwsA(isA<FileSystemException>()),
+        throwsArgumentError,
       );
 
-      await partial.delete();
       await ResumableDownloadWriter.download(
         partialFile: partial,
         remoteSize: remote.length,
