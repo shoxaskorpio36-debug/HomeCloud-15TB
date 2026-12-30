@@ -1029,6 +1029,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
     }
     final p = widget.profile;
     if (p == null || entry.isDirectory || downloadingPath != null) return;
+    final capabilities = CloudStorageService.capabilitiesFor(
+      CloudProtocol.values.byName(p.protocol.name),
+    );
     setState(() {
       downloadingPath = entry.path;
       downloadReceived = 0;
