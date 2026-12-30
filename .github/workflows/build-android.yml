@@ -45,18 +45,18 @@ jobs:
             test_files: test/resumable_download_test.dart test/resume_integrity_test.dart
           - group: Device identity and folder bindings
             test_files: test/backup_device_identity_store_test.dart test/backup_folder_binding_store_test.dart
-          - group: Backup manifest migration
-            test_files: test/backup_manifest_entry_test.dart test/backup_manifest_migration_test.dart
+          - group: Backup manifest and hashing
+            test_files: test/backup_manifest_entry_test.dart test/backup_manifest_migration_test.dart test/backup_file_hasher_test.dart
           - group: Backup planning and scheduling
             test_files: test/backup_planner_test.dart test/backup_queue_scheduler_test.dart
-          - group: Backup transfer execution
-            test_files: test/backup_transfer_executor_test.dart test/backup_transfer_queue_worker_test.dart
-          - group: Protocol capability enforcement
-            test_files: test/storage_protocol_capabilities_test.dart
-          - group: Streaming hash
-            test_files: test/streaming_sha256_hasher_test.dart
+          - group: Automatic backup policy
+            test_files: test/automatic_backup_policy_test.dart test/automatic_backup_run_ledger_test.dart test/automatic_backup_coordinator_test.dart
+          - group: Storage safety and upload rules
+            test_files: test/upload_category_test.dart test/upload_resume_checkpoint_test.dart test/upload_resume_checkpoint_store_test.dart
           - group: File manager models
             test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart
+          - group: Settings and UI
+            test_files: test/backup_settings_test.dart test/app_theme_test.dart test/widget_test.dart
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
