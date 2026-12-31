@@ -23,6 +23,7 @@ import 'services/transfer_control.dart';
 import 'services/disposable_cache.dart';
 import 'services/ssdp_discovery.dart';
 import 'services/ws_discovery.dart';
+import 'services/mdns_discovery.dart';
 import 'theme/app_theme.dart';
 
 const _bg = Color(0xFF030912);
@@ -1706,6 +1707,7 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
   String? error;
   List<SsdpDiscoveredDevice> devices = const [];
   List<WsDiscoveredDevice> wsDevices = const [];
+  List<MdnsDiscoveredService> mdnsServices = const [];
 
   Future<void> _scan() async {
     if (scanning) return;
@@ -1714,25 +1716,33 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
       error = null;
       devices = const [];
       wsDevices = const [];
+      mdnsServices = const [];
     });
     final results = await Future.wait([
       SsdpDiscovery().discover().then<Object>((value) => value)
           .catchError((Object e) => e),
       WsDiscovery().discover().then<Object>((value) => value)
           .catchError((Object e) => e),
+      MdnsDiscovery().discover().then<Object>((value) => value)
+          .catchError((Object e) => e),
     ]);
     if (!mounted) return;
     final ssdpResult = results[0];
     final wsResult = results[1];
+    final mdnsResult = results[2];
     setState(() {
       if (ssdpResult is List<SsdpDiscoveredDevice>) devices = ssdpResult;
       if (wsResult is List<WsDiscoveredDevice>) wsDevices = wsResult;
+      if (mdnsResult is List<MdnsDiscoveredService>) mdnsServices = mdnsResult;
       final errors = <String>[];
       if (ssdpResult is! List<SsdpDiscoveredDevice>) {
         errors.add('UPnP/SSDP: $ssdpResult');
       }
       if (wsResult is! List<WsDiscoveredDevice>) {
         errors.add('WS-Discovery: $wsResult');
+      }
+      if (mdnsResult is! List<MdnsDiscoveredService>) {
+        errors.add('mDNS / Bonjour: $mdnsResult');
       }
       if (errors.isNotEmpty) error = errors.join('\n');
     });
@@ -1762,8 +1772,8 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
           Text(
             _tr(
               context,
-              'Ищем устройства двумя способами: UPnP/SSDP и WS-Discovery. Найденный адрес можно использовать для настройки подключения. Результат зависит от поддержки этих стандартов устройством и настройками сети.',
-              'Search using UPnP/SSDP and WS-Discovery. A discovered address can be used to configure a connection. Results depend on device and network support.',
+              'Ищем устройства через UPnP/SSDP, WS-Discovery и mDNS/Bonjour. Найденный адрес и служба — только подсказка для подключения: совместимость файлового протокола проверяется отдельно.',
+              'Search using UPnP/SSDP, WS-Discovery and mDNS/Bonjour. A discovered address or service is only a connection hint; file-protocol compatibility is checked separately.',
             ),
             style: TextStyle(color: palette.muted, height: 1.4),
           ),
@@ -1813,6 +1823,20 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
                 subtitle: Text('${device.host} • ${device.address.scheme.toUpperCase()}'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                 onTap: () => _addHost(device.host),
+              ),
+            )),
+          ],
+          if (mdnsServices.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('mDNS / Bonjour', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700)),
+            ...mdnsServices.map((service) => Card(
+              color: palette.surface,
+              child: ListTile(
+                leading: Icon(Icons.wifi_tethering, color: palette.primary),
+                title: Text(service.name),
+                subtitle: Text('${service.host}:${service.port} • ${service.description}'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => _addHost(service.host),
               ),
             )),
           ],
