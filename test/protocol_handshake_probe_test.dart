@@ -1,0 +1,48 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/services/protocol_handshake_probe.dart';
+
+void main() {
+  group('ProtocolHandshakeProbe', () {
+    test('confirms SSH only after a valid server banner', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) { socket.write('SSH-2.0-TestServer\r\n'); socket.flush(); });
+      final result = await ProtocolHandshakeProbe.probe(protocol: 'sftp', host: '127.0.0.1', port: server.port);
+      expect(result.confirmed, isTrue);
+      expect(result.detail, contains('SFTP subsystem'));
+      await subscription.cancel(); await server.close();
+    });
+
+    test('recognizes FTP greeting without claiming FTPS security', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) { socket.write('220 Test FTP ready\r\n'); socket.flush(); });
+      final result = await ProtocolHandshakeProbe.probe(protocol: 'ftp', host: '127.0.0.1', port: server.port);
+      expect(result.status, ProtocolProbeStatus.candidate);
+      expect(result.detail, contains('AUTH TLS'));
+      await subscription.cancel(); await server.close();
+    });
+
+    test('confirms WebDAV only when DAV is advertised', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) async {
+        await utf8.decoder.bind(socket).join();
+        socket.write('HTTP/1.1 200 OK\r\nDAV: 1, 2\r\nConnection: close\r\n\r\n');
+        await socket.flush(); await socket.close();
+      });
+      final result = await ProtocolHandshakeProbe.probe(protocol: 'webdav', host: '127.0.0.1', port: server.port);
+      expect(result.confirmed, isTrue);
+      await subscription.cancel(); await server.close();
+    });
+
+    test('does not infer SMB from an open port', () async {
+      final result = await ProtocolHandshakeProbe.probe(protocol: 'smb', host: '127.0.0.1', port: 445);
+      expect(result.status, ProtocolProbeStatus.unsupported);
+    });
+
+    test('rejects invalid endpoints', () async {
+      final result = await ProtocolHandshakeProbe.probe(protocol: 'sftp', host: '', port: 22);
+      expect(result.status, ProtocolProbeStatus.notDetected);
+    });
+  });
+}
