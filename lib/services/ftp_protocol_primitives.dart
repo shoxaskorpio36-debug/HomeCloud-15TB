@@ -40,6 +40,9 @@ class FtpReply {
       throw const FormatException('Malformed FTP reply status line.');
     }
     final code = int.parse(first.substring(0, 3));
+    if (code < 100 || code > 599) {
+      throw const FormatException('FTP reply status code is out of range.');
+    }
     if (first[3] == '-') {
       final terminator = '$code ';
       final end = input.indexWhere(

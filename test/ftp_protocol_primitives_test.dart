@@ -33,6 +33,12 @@ void main() {
       );
     });
 
+    test('rejects status codes outside the FTP reply range', () {
+      expect(() => FtpReply.parse(['000 Invalid']), throwsFormatException);
+      expect(() => FtpReply.parse(['600 Invalid']), throwsFormatException);
+      expect(FtpReply.parse(['421 Service unavailable']).code, 421);
+    });
+
     test('rejects malformed status line', () {
       expect(() => FtpReply.parse(['ABC Ready']), throwsFormatException);
     });
