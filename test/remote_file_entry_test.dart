@@ -129,6 +129,17 @@ void main() {
       expect(() => RemotePath.normalizeDirectory('C:/Windows'), throwsArgumentError);
     });
 
+    test('preserves significant leading and trailing spaces in path segments', () {
+      expect(RemotePath.normalizeDirectory('  Photos / 2026  '), '  Photos / 2026  ');
+      expect(RemotePath.child('Photos', ' photo.jpg '), 'Photos/ photo.jpg ');
+      expect(RemotePath.child('', '   '), '   ');
+    });
+
+    test('rejects null bytes in remote paths and child names', () {
+      expect(() => RemotePath.normalizeDirectory('Photos/\u0000/private'), throwsArgumentError);
+      expect(() => RemotePath.child('Photos', 'photo\u0000.jpg'), throwsArgumentError);
+    });
+
     test('rejects unsafe child names', () {
       expect(() => RemotePath.child('Photos', '../photo.jpg'), throwsArgumentError);
       expect(() => RemotePath.child('Photos', 'folder/photo.jpg'), throwsArgumentError);
