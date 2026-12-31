@@ -26,6 +26,16 @@ class _FakeGateway implements BackupUploadGateway {
   }
 }
 
+class _ProgressTotalMismatchGateway implements BackupUploadGateway {
+  @override
+  Future<void> uploadAndVerify({
+    required TransferTask task,
+    required void Function(int sentBytes, int totalBytes) onProgress,
+  }) async {
+    onProgress(task.totalBytes, 0);
+  }
+}
+
 class _FakeManifest implements BackupManifestWriter {
   final List<BackupManifestEntry> entries = [];
 
@@ -135,6 +145,26 @@ void main() {
     );
 
     expect(gateway.calls, 1);
+    expect(manifest.entries, isEmpty);
+  });
+
+  test('rejects a gateway progress total that differs from the source size', () async {
+    gateway.progressEvents = [3];
+    gateway.onUpload = () async {
+      // The fake emits an inconsistent total directly to exercise the guard.
+    };
+
+    final mismatchedGateway = _ProgressTotalMismatchGateway();
+    final mismatchedExecutor = BackupTransferExecutor(
+      gateway: mismatchedGateway,
+      manifest: manifest,
+    );
+
+    await expectLater(
+      mismatchedExecutor.execute(task(), (_) async {}),
+      throwsA(isA<StateError>()),
+    );
+
     expect(manifest.entries, isEmpty);
   });
 
