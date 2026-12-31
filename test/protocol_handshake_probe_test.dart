@@ -25,10 +25,12 @@ void main() {
 
     test('confirms WebDAV only when DAV is advertised', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final subscription = server.listen((socket) async {
-        await utf8.decoder.bind(socket).join();
-        socket.write('HTTP/1.1 200 OK\r\nDAV: 1, 2\r\nConnection: close\r\n\r\n');
-        await socket.flush(); await socket.close();
+      final subscription = server.listen((socket) {
+        socket.listen((_) async {
+          socket.write('HTTP/1.1 200 OK\r\nDAV: 1, 2\r\nConnection: close\r\n\r\n');
+          await socket.flush();
+          await socket.close();
+        });
       });
       final result = await ProtocolHandshakeProbe.probe(protocol: 'webdav', host: '127.0.0.1', port: server.port);
       expect(result.confirmed, isTrue);
