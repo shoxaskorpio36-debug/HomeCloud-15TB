@@ -1255,7 +1255,6 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return result;
   }
 
-  String _directoryLabel(BuildContext context) => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
   void _openFolder(RemoteFileEntry entry) {
     if (showingCachedListing) {
       _showUploadMessage(_tr(context,
