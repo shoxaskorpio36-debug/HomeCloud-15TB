@@ -36,6 +36,39 @@ void main() {
       );
     });
 
+    test('SFTP source metadata rejects size or modification time changes', () {
+      expect(
+        CloudStorageService.sftpSourceMetadataUnchanged(
+          initialSize: 100,
+          finalSize: 100,
+          initialModifyTime: 1000,
+          finalModifyTime: 1001,
+        ),
+        isFalse,
+      );
+      expect(
+        CloudStorageService.sftpSourceMetadataUnchanged(
+          initialSize: 100,
+          finalSize: 101,
+          initialModifyTime: 1000,
+          finalModifyTime: 1000,
+        ),
+        isFalse,
+      );
+    });
+
+    test('SFTP source metadata allows unchanged size when server omits timestamps', () {
+      expect(
+        CloudStorageService.sftpSourceMetadataUnchanged(
+          initialSize: 100,
+          finalSize: 100,
+          initialModifyTime: null,
+          finalModifyTime: null,
+        ),
+        isTrue,
+      );
+    });
+
     test('ordinary SFTP connection errors are not mislabeled as host key errors', () {
       expect(
         CloudStorageService.sftpHostKeyRejectionMessage(
