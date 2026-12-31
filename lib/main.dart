@@ -1757,7 +1757,7 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
       MaterialPageRoute(
         builder: (_) => AddConnectionPage(
           initialHost: service.host,
-          initialPort: service.port,
+          initialPort: protocol == null ? null : service.port,
           initialProtocol: protocol,
         ),
       ),
