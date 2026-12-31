@@ -31,9 +31,7 @@ class ProtocolHandshakeProbe {
       case 'ssh':
         return _ssh(host, port, timeout);
       case 'ftp':
-        return _ftp(host, port, timeout);
-      case 'ftps':
-        return _ftp(host, port, timeout, tlsMode: port == 990 ? _FtpTlsMode.implicit : (useTls ? _FtpTlsMode.explicit : _FtpTlsMode.none));
+        return _ftp(host, port, timeout, tlsMode: useTls ? _FtpTlsMode.explicit : _FtpTlsMode.none);
       case 'ftps':
         return _ftp(host, port, timeout, tlsMode: port == 990 ? _FtpTlsMode.implicit : _FtpTlsMode.explicit);
       case 'webdav':
