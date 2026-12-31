@@ -41,6 +41,34 @@ void main() {
       expect(result.status, ProtocolProbeStatus.unsupported);
     });
 
+
+    test('accepts SSH banner after legal pre-banner text', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) {
+        socket.write('NOTICE: maintenance window\\r\\nSSH-2.0-TestServer\\r\\n');
+        socket.flush();
+      });
+      final result = await ProtocolHandshakeProbe.probe(
+        protocol: 'sftp', host: '127.0.0.1', port: server.port,
+      );
+      expect(result.confirmed, isTrue);
+      await subscription.cancel();
+      await server.close();
+    });
+
+    test('accepts a multiline FTP 220 greeting', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((socket) {
+        socket.write('220-Test FTP\\r\\n220 Ready\\r\\n');
+        socket.flush();
+      });
+      final result = await ProtocolHandshakeProbe.probe(
+        protocol: 'ftp', host: '127.0.0.1', port: server.port,
+      );
+      expect(result.status, ProtocolProbeStatus.candidate);
+      await subscription.cancel();
+      await server.close();
+    });
     test('rejects invalid endpoints', () async {
       final result = await ProtocolHandshakeProbe.probe(protocol: 'sftp', host: '', port: 22);
       expect(result.status, ProtocolProbeStatus.notDetected);
