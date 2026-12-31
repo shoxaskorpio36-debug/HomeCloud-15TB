@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 /// Performs a short TCP reachability check for a discovered service.
+/// Never treats an open port as proof of SMB, SFTP, FTP, or WebDAV support.
 /// This verifies only that a TCP listener accepts connections; the selected
 /// storage protocol must still authenticate and pass its own capability test.
 class TcpEndpointProbe {
