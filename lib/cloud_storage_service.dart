@@ -793,53 +793,8 @@ class CloudStorageService {
         }
     }
   }
-}
 
 
-), '');
-      final remotePathOnServer =
-          base.isEmpty || base == '.' ? remotePath : '$base/$remotePath';
-      final remote = await client.sftpClient.open(remotePathOnServer)
-          .timeout(const Duration(seconds: 20));
-      try {
-        final initialStat = await remote.stat()
-            .timeout(const Duration(seconds: 20));
-        final remoteSize = initialStat.size;
-        if (remoteSize == null || remoteSize < 0) {
-          throw StateError('SFTP-сервер не сообщил размер исходного файла.');
-        }
-        if (expectedSizeBytes != null && remoteSize != expectedSizeBytes) {
-          throw StateError(
-            'Размер исходного файла изменился. Возобновление остановлено для защиты от повреждения.',
-          );
-        }
-
-        final downloaded = await ResumableDownloadWriter.download(
-          partialFile: File(partialPath),
-          remoteSize: remoteSize,
-          readRemote: ({required int offset, required int length}) =>
-              remote.readBytes(length: length, offset: offset)
-                  .timeout(const Duration(minutes: 2)),
-          onProgress: onProgress,
-          control: control,
-        );
-
-        final finalStat = await remote.stat()
-            .timeout(const Duration(seconds: 20));
-        if (finalStat.size != remoteSize) {
-          throw StateError(
-            'Размер исходного файла изменился во время скачивания. '
-            'Результат не принят, локальная частичная копия сохранена.',
-          );
-        }
-        return downloaded;
-      } finally {
-        await remote.close();
-      }
-    } finally {
-      await client.disconnect();
-    }
-  }
 
   /// Resumes an SMB download into one app-owned persistent partial file.
   /// The existing prefix is compared with the current remote prefix before
