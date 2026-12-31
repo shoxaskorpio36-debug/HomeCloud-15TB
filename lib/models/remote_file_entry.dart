@@ -96,8 +96,11 @@ class RemotePath {
   RemotePath._();
 
   static String normalizeDirectory(String value) {
-    final input = value.trim().replaceAll('\\', '/');
+    final input = value.replaceAll('\\', '/');
     if (input.isEmpty || input == '/') return '';
+    if (input.contains('\u0000')) {
+      throw ArgumentError.value(value, 'path', 'Путь содержит недопустимый нулевой символ.');
+    }
     if (input.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(input)) {
       throw ArgumentError.value(value, 'path', 'Путь должен быть относительным.');
     }
@@ -110,9 +113,9 @@ class RemotePath {
 
   static String child(String directory, String name) {
     final safeDirectory = normalizeDirectory(directory);
-    final safeName = name.trim().replaceAll('\\', '/');
+    final safeName = name.replaceAll('\\', '/');
     if (safeName.isEmpty || safeName == '.' || safeName == '..' ||
-        safeName.contains('/') || safeName.contains('\\')) {
+        safeName.contains('/') || safeName.contains('\u0000')) {
       throw ArgumentError.value(name, 'name', 'Недопустимое имя файла или папки.');
     }
     return safeDirectory.isEmpty ? safeName : '$safeDirectory/$safeName';
