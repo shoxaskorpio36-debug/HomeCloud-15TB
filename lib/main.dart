@@ -1728,10 +1728,10 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
       if (ssdpResult is List<SsdpDiscoveredDevice>) devices = ssdpResult;
       if (wsResult is List<WsDiscoveredDevice>) wsDevices = wsResult;
       final errors = <String>[];
-      if (ssdpResult is Object && ssdpResult is! List<SsdpDiscoveredDevice>) {
+      if (ssdpResult is! List<SsdpDiscoveredDevice>) {
         errors.add('UPnP/SSDP: $ssdpResult');
       }
-      if (wsResult is Object && wsResult is! List<WsDiscoveredDevice>) {
+      if (wsResult is! List<WsDiscoveredDevice>) {
         errors.add('WS-Discovery: $wsResult');
       }
       if (errors.isNotEmpty) error = errors.join('\n');
