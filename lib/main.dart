@@ -1225,21 +1225,21 @@ class _FileManagerPageState extends State<FileManagerPage> {
       switch (sortMode) {
         case 'size':
           if (a.sizeBytes == null || b.sizeBytes == null) {
-            comparison = a.sizeBytes == null
+            // Unknown sizes remain at the bottom in both sort directions.
+            return a.sizeBytes == null
                 ? (b.sizeBytes == null ? 0 : 1)
                 : -1;
-          } else {
-            comparison = a.sizeBytes!.compareTo(b.sizeBytes!);
           }
+          comparison = a.sizeBytes!.compareTo(b.sizeBytes!);
           break;
         case 'date':
           if (a.modifiedAt == null || b.modifiedAt == null) {
-            comparison = a.modifiedAt == null
+            // Unknown dates remain at the bottom in both sort directions.
+            return a.modifiedAt == null
                 ? (b.modifiedAt == null ? 0 : 1)
                 : -1;
-          } else {
-            comparison = a.modifiedAt!.compareTo(b.modifiedAt!);
           }
+          comparison = a.modifiedAt!.compareTo(b.modifiedAt!);
           break;
         case 'type':
           comparison = a.kind.index.compareTo(b.kind.index);
