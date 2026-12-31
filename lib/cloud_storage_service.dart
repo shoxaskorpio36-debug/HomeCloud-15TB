@@ -93,6 +93,25 @@ class CloudStorageService {
   /// dartssh2 supplies an OpenSSH-style SHA256 fingerprint as UTF-8 bytes.
   /// ftpconnect wraps handshake failures, so translate a rejected host key here
   /// to preserve the observed fingerprint for the first-time trust workflow.
+  /// Detects SFTP source metadata changes across a resumed download.
+  /// Content is still verified independently with SHA-256 by the resume writer.
+  static bool sftpSourceMetadataUnchanged({
+    required int? initialSize,
+    required int? finalSize,
+    required int? initialModifyTime,
+    required int? finalModifyTime,
+  }) {
+    if (initialSize == null || finalSize == null || initialSize != finalSize) {
+      return false;
+    }
+    if (initialModifyTime != null &&
+        finalModifyTime != null &&
+        initialModifyTime != finalModifyTime) {
+      return false;
+    }
+    return true;
+  }
+
   static String? sftpHostKeyRejectionMessage({
     required String? observedFingerprint,
     required String expectedFingerprint,
@@ -375,9 +394,14 @@ class CloudStorageService {
 
         final finalStat = await remote.stat()
             .timeout(const Duration(seconds: 20));
-        if (finalStat.size != remoteSize) {
+        if (!sftpSourceMetadataUnchanged(
+          initialSize: initialStat.size,
+          finalSize: finalStat.size,
+          initialModifyTime: initialStat.modifyTime,
+          finalModifyTime: finalStat.modifyTime,
+        )) {
           throw StateError(
-            'Размер исходного файла изменился во время скачивания. '
+            'Метаданные исходного файла изменились во время скачивания. '
             'Результат не принят, локальная частичная копия сохранена.',
           );
         }
