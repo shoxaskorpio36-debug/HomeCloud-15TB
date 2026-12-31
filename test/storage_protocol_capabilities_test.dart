@@ -25,6 +25,16 @@ void main() {
       expect(message, contains('SHA256:observed='));
     });
 
+    test('SFTP host key fingerprints are trimmed before display', () {
+      expect(
+        CloudStorageService.sftpHostKeyRejectionMessage(
+          observedFingerprint: '  SHA256:abc123=  ',
+          expectedFingerprint: ' ',
+        ),
+        contains('SHA256:abc123='),
+      );
+    });
+
     test('ordinary SFTP connection errors are not mislabeled as host key errors', () {
       expect(
         CloudStorageService.sftpHostKeyRejectionMessage(
