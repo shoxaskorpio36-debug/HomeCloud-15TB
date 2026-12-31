@@ -90,7 +90,7 @@ class ProtocolHandshakeProbe {
       }
 
       if (tlsMode == _FtpTlsMode.explicit) {
-        connection.write('AUTH TLS\\r\\n');
+        connection.write('AUTH TLS\r\n');
         await connection.flush();
         final authReply = await reader.readReply(timeout);
         if (authReply != 234) {

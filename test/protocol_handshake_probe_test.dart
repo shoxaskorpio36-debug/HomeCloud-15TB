@@ -89,12 +89,12 @@ void main() {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       var received = '';
       final subscription = server.listen((client) async {
-        client.write('220 Test FTP ready\\r\\n');
+        client.write('220 Test FTP ready\r\n');
         await client.flush();
         client.listen((bytes) async {
           received += String.fromCharCodes(bytes);
-          if (received.contains('AUTH TLS\\r\\n')) {
-            client.write('500 AUTH TLS unavailable\\r\\n');
+          if (received.contains('AUTH TLS\r\n')) {
+            client.write('500 AUTH TLS unavailable\r\n');
             await client.flush();
           }
         });
