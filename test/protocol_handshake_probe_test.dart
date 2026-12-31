@@ -44,9 +44,11 @@ void main() {
 
     test('accepts SSH banner after legal pre-banner text', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final subscription = server.listen((socket) {
+      final subscription = server.listen((socket) async {
+        // Let the client establish its stream subscription before greeting.
+        await Future<void>.delayed(const Duration(milliseconds: 20));
         socket.write('NOTICE: maintenance window\\r\\nSSH-2.0-TestServer\\r\\n');
-        socket.flush();
+        await socket.flush();
       });
       final result = await ProtocolHandshakeProbe.probe(
         protocol: 'sftp', host: '127.0.0.1', port: server.port,
@@ -58,9 +60,10 @@ void main() {
 
     test('accepts a multiline FTP 220 greeting', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final subscription = server.listen((socket) {
+      final subscription = server.listen((socket) async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
         socket.write('220-Test FTP\\r\\n220 Ready\\r\\n');
-        socket.flush();
+        await socket.flush();
       });
       final result = await ProtocolHandshakeProbe.probe(
         protocol: 'ftp', host: '127.0.0.1', port: server.port,
