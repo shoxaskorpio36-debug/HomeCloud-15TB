@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:bonsoir/bonsoir.dart';
 
+import '../main.dart' show StorageProtocol;
+
 /// A resolved DNS-SD service. Discovery is only a hint: the advertised
 /// service type and port must still be verified before a file operation.
 class MdnsDiscoveredService {
@@ -16,6 +18,15 @@ class MdnsDiscoveredService {
     required this.host,
     required this.port,
   });
+
+  /// Suggests a protocol only when the DNS-SD type maps unambiguously.
+  /// HTTP(S) is intentionally left undecided: it does not prove WebDAV.
+  StorageProtocol? get suggestedProtocol => switch (type.toLowerCase()) {
+    '_smb._tcp' => StorageProtocol.smb,
+    '_ssh._tcp' => StorageProtocol.sftp,
+    '_ftp._tcp' => StorageProtocol.ftp,
+    _ => null,
+  };
 
   String get description {
     switch (type.toLowerCase()) {
