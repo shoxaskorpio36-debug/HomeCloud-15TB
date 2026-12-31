@@ -115,6 +115,26 @@ void main() {
       );
     });
 
+    test('rejects ambiguous EPSV responses with multiple tuples', () {
+      expect(
+        () => FtpPassiveEndpoint.parseEpsv(
+          '229 (|||2121|) (|||2122|)',
+          controlHost: 'nas.local',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects ambiguous PASV responses with multiple tuples', () {
+      expect(
+        () => FtpPassiveEndpoint.parsePasv(
+          '227 (10,0,0,1,8,73) (10,0,0,1,8,74)',
+          controlHost: 'nas.local',
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('rejects malformed EPSV response', () {
       expect(
         () => FtpPassiveEndpoint.parseEpsv(

@@ -79,11 +79,15 @@ class FtpPassiveEndpoint {
     if (parsedReply.code != 229) {
       throw const FormatException('Unexpected FTP EPSV reply code.');
     }
-    final match = RegExp(r'\((.)(?:\1){2}([0-9]{1,5})\1\)').firstMatch(reply);
-    if (match == null) {
-      throw const FormatException('Malformed FTP EPSV response.');
+    final matches = RegExp(r'\((.)(?:\1){2}([0-9]{1,5})\1\)').allMatches(reply).toList();
+    if (matches.length != 1) {
+      throw const FormatException('Malformed or ambiguous FTP EPSV response.');
     }
-    final port = int.parse(match.group(2)!);
+    final delimiter = matches.single.group(1)!;
+    if (delimiter.trim().isEmpty || delimiter.codeUnitAt(0) < 33 || delimiter.codeUnitAt(0) > 126) {
+      throw const FormatException('Invalid FTP EPSV delimiter.');
+    }
+    final port = int.parse(matches.single.group(2)!);
     _validatePort(port);
     if (controlHost.trim().isEmpty) {
       throw const FormatException('Missing FTP control host.');
@@ -99,15 +103,16 @@ class FtpPassiveEndpoint {
     if (parsedReply.code != 227) {
       throw const FormatException('Unexpected FTP PASV reply code.');
     }
-    final match = RegExp(
+    final matches = RegExp(
       r'\(([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})\)',
-    ).firstMatch(reply);
-    if (match == null || controlHost.trim().isEmpty) {
-      throw const FormatException('Malformed FTP PASV response.');
+    ).allMatches(reply).toList();
+    if (matches.length != 1 || controlHost.trim().isEmpty) {
+      throw const FormatException('Malformed or ambiguous FTP PASV response.');
     }
+    final tuple = matches.single;
     final values = List<int>.generate(
       6,
-      (index) => int.parse(match.group(index + 1)!),
+      (index) => int.parse(tuple.group(index + 1)!),
     );
     if (values.any((value) => value < 0 || value > 255)) {
       throw const FormatException('FTP PASV tuple value is out of range.');
