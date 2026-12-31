@@ -36,9 +36,21 @@ void main() {
       await subscription.cancel(); await server.close();
     });
 
-    test('does not infer SMB from an open port', () async {
-      final result = await ProtocolHandshakeProbe.probe(protocol: 'smb', host: '127.0.0.1', port: 445);
-      expect(result.status, ProtocolProbeStatus.unsupported);
+    test('does not infer SMB from an open port without a negotiate response', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((client) {
+        // Accept TCP but deliberately do not return an SMB2 NEGOTIATE reply.
+        client.listen((_) {});
+      });
+      final result = await ProtocolHandshakeProbe.probe(
+        protocol: 'smb',
+        host: '127.0.0.1',
+        port: server.port,
+        timeout: const Duration(milliseconds: 150),
+      );
+      expect(result.status, ProtocolProbeStatus.notDetected);
+      await subscription.cancel();
+      await server.close();
     });
 
 
