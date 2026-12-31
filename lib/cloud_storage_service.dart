@@ -95,6 +95,14 @@ class CloudStorageService {
   /// to preserve the observed fingerprint for the first-time trust workflow.
   /// Detects SFTP source metadata changes across a resumed download.
   /// Content is still verified independently with SHA-256 by the resume writer.
+  /// SFTP resume is limited to regular files. Symlinks and special nodes
+  /// are rejected rather than being treated as byte-addressable file sources.
+  static bool sftpSourceIsRegularFile({
+    required bool isFile,
+    required bool isSymbolicLink,
+  }) =>
+      isFile && !isSymbolicLink;
+
   static bool sftpSourceMetadataUnchanged({
     required int? initialSize,
     required int? finalSize,
@@ -371,11 +379,36 @@ class CloudStorageService {
       }
       final remotePathOnServer =
           base.isEmpty || base == '.' ? remotePath : '$base/$remotePath';
+
+      // lstat (followLink:false) rejects a path that is itself a symlink.
+      // fstat on the opened handle below separately confirms a regular file.
+      final pathStat = await client.sftpClient
+          .stat(remotePathOnServer, followLink: false)
+          .timeout(const Duration(seconds: 20));
+      if (!sftpSourceIsRegularFile(
+        isFile: pathStat.isFile,
+        isSymbolicLink: pathStat.isSymbolicLink,
+      )) {
+        throw StateError(
+          'Возобновление SFTP разрешено только для обычных файлов; '
+          'символические ссылки и специальные объекты отклонены.',
+        );
+      }
+
       final remote = await client.sftpClient.open(remotePathOnServer)
           .timeout(const Duration(seconds: 20));
       try {
         final initialStat = await remote.stat()
             .timeout(const Duration(seconds: 20));
+        if (!sftpSourceIsRegularFile(
+          isFile: initialStat.isFile,
+          isSymbolicLink: initialStat.isSymbolicLink,
+        )) {
+          throw StateError(
+            'Открытый SFTP-объект не является обычным файлом. '
+            'Возобновление остановлено.',
+          );
+        }
         final remoteSize = initialStat.size;
         if (remoteSize == null || remoteSize < 0) {
           throw StateError('SFTP-сервер не сообщил размер исходного файла.');
