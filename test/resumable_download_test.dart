@@ -301,6 +301,67 @@ void main() {
       expect(await partial.readAsBytes(), remote);
     });
 
+    test('honors pause during remote prefix verification without altering the partial', () async {
+      final savedPrefix = List<int>.generate(12, (i) => i + 1);
+      await partial.writeAsBytes(savedPrefix);
+      final control = TransferControl();
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: 24,
+          chunkSize: 4,
+          control: control,
+          readRemote: ({required int offset, required int length}) async {
+            control.requestPause();
+            return savedPrefix.sublist(offset, offset + length);
+          },
+        ),
+        throwsA(isA<TransferPauseRequested>()),
+      );
+
+      expect(await partial.readAsBytes(), savedPrefix);
+      // A paused verification must release the per-file writer lock.
+      final resumed = await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: savedPrefix.length,
+        chunkSize: 4,
+        readRemote: ({required int offset, required int length}) async =>
+            savedPrefix.sublist(offset, offset + length),
+      );
+      expect(await resumed.readAsBytes(), savedPrefix);
+    });
+
+    test('honors pause during final integrity verification and keeps the complete partial', () async {
+      final remote = List<int>.generate(16, (i) => i + 3);
+      final control = TransferControl();
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remote.length,
+          chunkSize: 4,
+          control: control,
+          onProgress: (received, total) {
+            if (received == total) control.requestPause();
+          },
+          readRemote: ({required int offset, required int length}) async =>
+              remote.sublist(offset, offset + length),
+        ),
+        throwsA(isA<TransferPauseRequested>()),
+      );
+
+      expect(await partial.readAsBytes(), remote);
+      final resumed = await ResumableDownloadWriter.download(
+        partialFile: partial,
+        remoteSize: remote.length,
+        chunkSize: 4,
+        readRemote: ({required int offset, required int length}) async =>
+            remote.sublist(offset, offset + length),
+      );
+      expect(await resumed.readAsBytes(), remote);
+    });
+
     test('rejects a second writer targeting the same partial file', () async {
       final remote = <int>[1, 2, 3, 4];
       final readStarted = Completer<void>();
