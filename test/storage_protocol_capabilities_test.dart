@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homecloud15tb/cloud_storage_service.dart';
+import 'package:homecloud15tb/services/transfer_control.dart';
 
 void main() {
   group('CloudStorageService protocol capabilities', () {
