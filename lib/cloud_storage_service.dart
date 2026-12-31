@@ -637,6 +637,11 @@ class CloudStorageService {
     String directory = '',
   }) async {
     if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.protocol == CloudProtocol.ftps) {
+      throw UnsupportedError(
+        'FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно.',
+      );
+    }
     final relativeDirectory = RemotePath.normalizeDirectory(directory);
 
     switch (c.protocol) {
