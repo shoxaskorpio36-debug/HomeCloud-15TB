@@ -36,6 +36,37 @@ void main() {
       );
     });
 
+    test('SFTP resume accepts only regular non-symlink files', () {
+      expect(
+        CloudStorageService.sftpSourceIsRegularFile(
+          isFile: true,
+          isSymbolicLink: false,
+        ),
+        isTrue,
+      );
+      expect(
+        CloudStorageService.sftpSourceIsRegularFile(
+          isFile: false,
+          isSymbolicLink: true,
+        ),
+        isFalse,
+      );
+      expect(
+        CloudStorageService.sftpSourceIsRegularFile(
+          isFile: false,
+          isSymbolicLink: false,
+        ),
+        isFalse,
+      );
+      expect(
+        CloudStorageService.sftpSourceIsRegularFile(
+          isFile: true,
+          isSymbolicLink: true,
+        ),
+        isFalse,
+      );
+    });
+
     test('SFTP source metadata rejects size or modification time changes', () {
       expect(
         CloudStorageService.sftpSourceMetadataUnchanged(
