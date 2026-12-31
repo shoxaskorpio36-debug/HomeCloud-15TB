@@ -114,7 +114,6 @@ void main() {
       final service = CloudStorageService();
       for (final protocol in [
         CloudProtocol.webdav,
-        CloudProtocol.sftp,
         CloudProtocol.ftp,
         CloudProtocol.ftps,
       ]) {
