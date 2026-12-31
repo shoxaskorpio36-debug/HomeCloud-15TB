@@ -63,7 +63,7 @@ class ProtocolHandshakeProbe {
     try {
       socket = await Socket.connect(host, port, timeout: timeout);
       if (tls) { secure = await SecureSocket.secure(socket, host: host).timeout(timeout); socket = null; }
-      final line = await (secure ?? socket!).transform(utf8.decoder).transform(const LineSplitter()).first.timeout(timeout);
+      final line = await (secure ?? socket!).cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter()).first.timeout(timeout);
       final valid = line.startsWith('220 ');
       return ProtocolProbeResult(protocol: tls ? 'ftps' : 'ftp', status: valid ? ProtocolProbeStatus.candidate : ProtocolProbeStatus.notDetected,
         detail: valid ? (tls ? 'TLS certificate validated and FTP greeting received.' : 'FTP greeting received; explicit AUTH TLS and certificate validation are still required for FTPS.') : 'No FTP 220 greeting received.', port: port);
@@ -81,7 +81,7 @@ class ProtocolHandshakeProbe {
       final connection = secure ?? socket!;
       connection.write('OPTIONS * HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n');
       await connection.flush();
-      final response = await connection.transform(utf8.decoder).join().timeout(timeout);
+      final response = await connection.cast<List<int>>().transform(utf8.decoder).join().timeout(timeout);
       final split = response.indexOf('\r\n\r\n');
       final headers = split < 0 ? response : response.substring(0, split);
       final statusLine = headers.split('\r\n').first;
