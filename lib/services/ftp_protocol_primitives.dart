@@ -27,6 +27,9 @@ class FtpReply {
       if (line.length > maxLineLength) {
         throw const FormatException('FTP reply line is too long.');
       }
+      if (line.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        throw const FormatException('FTP reply contains a control character.');
+      }
       totalLength += line.length;
       if (totalLength > maxTotalLength) {
         throw const FormatException('FTP reply is too large.');

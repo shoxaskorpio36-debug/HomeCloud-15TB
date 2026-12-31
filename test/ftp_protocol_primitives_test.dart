@@ -43,6 +43,21 @@ void main() {
       expect(() => FtpReply.parse(['ABC Ready']), throwsFormatException);
     });
 
+    test('rejects control characters in reply lines', () {
+      expect(
+        () => FtpReply.parse(['220 Ready\u0000']),
+        throwsFormatException,
+      );
+      expect(
+        () => FtpReply.parse(['220 Ready\u001b[31m']),
+        throwsFormatException,
+      );
+      expect(
+        () => FtpReply.parse(['220-Welcome', 'text\r\n220 Ready']),
+        throwsFormatException,
+      );
+    });
+
     test('enforces reply size bounds', () {
       expect(
         () => FtpReply.parse(['220 ' + 'x' * 20], maxLineLength: 10),
