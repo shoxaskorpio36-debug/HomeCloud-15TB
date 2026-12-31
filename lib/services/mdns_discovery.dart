@@ -117,7 +117,7 @@ class MdnsDiscovery {
 
       subscription = events.listen((event) {
         if (event is BonsoirDiscoveryServiceFoundEvent) {
-          event.service?.resolve(discovery!.serviceResolver);
+          event.service.resolve(discovery!.serviceResolver);
         } else if (event is BonsoirDiscoveryServiceResolvedEvent ||
             event is BonsoirDiscoveryServiceUpdatedEvent) {
           final service = event.service;
