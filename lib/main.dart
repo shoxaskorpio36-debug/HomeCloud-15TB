@@ -22,6 +22,7 @@ import 'services/transfer_dispatcher.dart';
 import 'services/transfer_control.dart';
 import 'services/disposable_cache.dart';
 import 'services/ssdp_discovery.dart';
+import 'services/ws_discovery.dart';
 import 'theme/app_theme.dart';
 
 const _bg = Color(0xFF030912);
@@ -1704,25 +1705,45 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
   bool scanning = false;
   String? error;
   List<SsdpDiscoveredDevice> devices = const [];
+  List<WsDiscoveredDevice> wsDevices = const [];
 
   Future<void> _scan() async {
     if (scanning) return;
-    setState(() { scanning = true; error = null; devices = const []; });
-    try {
-      final found = await SsdpDiscovery().discover();
-      if (mounted) setState(() => devices = found);
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-    } finally {
-      if (mounted) setState(() => scanning = false);
-    }
+    setState(() {
+      scanning = true;
+      error = null;
+      devices = const [];
+      wsDevices = const [];
+    });
+    final results = await Future.wait([
+      SsdpDiscovery().discover().then<Object>((value) => value)
+          .catchError((Object e) => e),
+      WsDiscovery().discover().then<Object>((value) => value)
+          .catchError((Object e) => e),
+    ]);
+    if (!mounted) return;
+    final ssdpResult = results[0];
+    final wsResult = results[1];
+    setState(() {
+      if (ssdpResult is List<SsdpDiscoveredDevice>) devices = ssdpResult;
+      if (wsResult is List<WsDiscoveredDevice>) wsDevices = wsResult;
+      final errors = <String>[];
+      if (ssdpResult is Object && ssdpResult is! List<SsdpDiscoveredDevice>) {
+        errors.add('UPnP/SSDP: $ssdpResult');
+      }
+      if (wsResult is Object && wsResult is! List<WsDiscoveredDevice>) {
+        errors.add('WS-Discovery: $wsResult');
+      }
+      if (errors.isNotEmpty) error = errors.join('\n');
+    });
+    setState(() => scanning = false);
   }
 
-  Future<void> _add(SsdpDiscoveredDevice device) async {
+  Future<void> _addHost(String host) async {
     final profile = await Navigator.push<StorageProfile>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddConnectionPage(initialHost: device.host),
+        builder: (_) => AddConnectionPage(initialHost: host),
       ),
     );
     if (profile != null && mounted) Navigator.pop(context, profile);
@@ -1741,8 +1762,8 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
           Text(
             _tr(
               context,
-              'Найдем совместимые UPnP-устройства в вашей локальной сети. Найденный адрес можно использовать для настройки подключения.',
-              'Find compatible UPnP devices on your local network. Use a discovered address to configure a connection.',
+              'Ищем устройства двумя способами: UPnP/SSDP и WS-Discovery. Найденный адрес можно использовать для настройки подключения. Результат зависит от поддержки этих стандартов устройством и настройками сети.',
+              'Search using UPnP/SSDP and WS-Discovery. A discovered address can be used to configure a connection. Results depend on device and network support.',
             ),
             style: TextStyle(color: palette.muted, height: 1.4),
           ),
@@ -1760,24 +1781,41 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
             const SizedBox(height: 12),
             Text(error!, style: const TextStyle(color: Colors.orangeAccent)),
           ],
-          if (!scanning && devices.isEmpty && error == null) ...[
+          if (!scanning && devices.isEmpty && wsDevices.isEmpty && error == null) ...[
             const SizedBox(height: 18),
             Text(
-              _tr(context, 'Нажмите «Сканировать». Поиск обнаруживает UPnP/SSDP-устройства; отсутствие результата не означает, что NAS или компьютер недоступен.', 'Tap Scan. This search detects UPnP/SSDP devices; no result does not mean a NAS or computer is unavailable.'),
+              _tr(context, 'Нажмите «Сканировать». Поиск не гарантирует обнаружение всех NAS и компьютеров: часть устройств не поддерживает эти механизмы или блокирует multicast.', 'Tap Scan. Discovery cannot find every NAS or computer; some devices do not support these methods or block multicast.'),
               style: TextStyle(color: palette.muted),
             ),
           ],
           const SizedBox(height: 12),
-          ...devices.map((device) => Card(
-            color: palette.surface,
-            child: ListTile(
-              leading: Icon(Icons.devices_other, color: palette.primary),
-              title: Text(device.displayName),
-              subtitle: Text('${device.host} • ${device.serviceType ?? 'UPnP'}'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () => _add(device),
-            ),
-          )),
+          if (devices.isNotEmpty) ...[
+            Text('UPnP / SSDP', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700)),
+            ...devices.map((device) => Card(
+              color: palette.surface,
+              child: ListTile(
+                leading: Icon(Icons.devices_other, color: palette.primary),
+                title: Text(device.displayName),
+                subtitle: Text('${device.host} • ${device.serviceType ?? 'UPnP'}'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => _addHost(device.host),
+              ),
+            )),
+          ],
+          if (wsDevices.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('WS-Discovery', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700)),
+            ...wsDevices.map((device) => Card(
+              color: palette.surface,
+              child: ListTile(
+                leading: Icon(Icons.computer, color: palette.primary),
+                title: Text(device.displayName ?? 'Сетевое устройство'),
+                subtitle: Text('${device.host} • ${device.address.scheme.toUpperCase()}'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => _addHost(device.host),
+              ),
+            )),
+          ],
         ],
       ),
     );
