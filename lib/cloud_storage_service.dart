@@ -81,12 +81,16 @@ class CloudStorageService {
         );
       case CloudProtocol.webdav:
       case CloudProtocol.ftp:
-      case CloudProtocol.ftps:
         return const StorageProtocolCapabilities(
           download: true,
           resumableDownload: false,
           safeNewFileUpload: false,
         );
+      case CloudProtocol.ftps:
+        // ftpconnect 3.0.0 accepts invalid FTPS certificates. Keep all
+        // production FTPS operations disabled until a strict TLS adapter
+        // replaces it; discovery probes do not make the data path secure.
+        return StorageProtocolCapabilities.unsupported;
     }
   }
 
@@ -173,6 +177,9 @@ class CloudStorageService {
     TransferControl? control,
   }) async {
     if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.protocol == CloudProtocol.ftps) {
+      throw UnsupportedError('FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно. Подключение будет включено после замены клиента.');
+    }
     final safeRemotePath = RemotePath.normalizeDirectory(remotePath);
     if (safeRemotePath.isEmpty) throw ArgumentError('Выберите файл для скачивания');
     if (control != null && resumeFilePath == null) {
@@ -802,6 +809,9 @@ class CloudStorageService {
 
   Future<List<String>> testAndList(CloudConnection c) async {
     if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.protocol == CloudProtocol.ftps) {
+      throw UnsupportedError('FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно.');
+    }
     switch (c.protocol) {
       case CloudProtocol.smb:
         if (c.path.trim().isEmpty) throw ArgumentError('Для SMB укажите имя общей папки (share)');

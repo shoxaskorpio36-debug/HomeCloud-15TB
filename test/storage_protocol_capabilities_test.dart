@@ -179,6 +179,38 @@ void main() {
       expect(capabilities.maxSafeNewFileUploadBytes, isNull);
     });
 
+    test('FTPS remains fully disabled until the production client validates TLS certificates', () {
+      final capabilities = CloudStorageService.capabilitiesFor(CloudProtocol.ftps);
+      expect(capabilities.download, isFalse);
+      expect(capabilities.resumableDownload, isFalse);
+      expect(capabilities.safeNewFileUpload, isFalse);
+      expect(capabilities.maxSafeNewFileUploadBytes, isNull);
+    });
+
+    test('FTPS data operations fail closed before any network access', () async {
+      final service = CloudStorageService();
+      final connection = CloudConnection(
+        protocol: CloudProtocol.ftps,
+        host: 'example.invalid',
+        port: 990,
+        username: 'user',
+        password: 'secret',
+        path: '/',
+      );
+      await expectLater(
+        service.downloadFile(connection, remotePath: 'file.bin', destinationPath: 'unused.bin'),
+        throwsA(isA<UnsupportedError>()),
+      );
+      await expectLater(
+        service.listDirectory(connection),
+        throwsA(isA<UnsupportedError>()),
+      );
+      await expectLater(
+        service.testAndList(connection),
+        throwsA(isA<UnsupportedError>()),
+      );
+    });
+
     test('WebDAV, FTP and FTPS keep unverified resume and upload disabled', () {
       for (final protocol in [
         CloudProtocol.webdav,
