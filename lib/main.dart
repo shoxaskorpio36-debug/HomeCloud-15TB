@@ -1749,6 +1749,22 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
     setState(() => scanning = false);
   }
 
+  Future<void> _addService(MdnsDiscoveredService service) async {
+    final suggested = service.suggestedProtocolName;
+    final protocol = suggested == null ? null : StorageProtocol.values.byName(suggested);
+    final profile = await Navigator.push<StorageProfile>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddConnectionPage(
+          initialHost: service.host,
+          initialPort: service.port,
+          initialProtocol: protocol,
+        ),
+      ),
+    );
+    if (profile != null && mounted) Navigator.pop(context, profile);
+  }
+
   Future<void> _addHost(String host) async {
     final profile = await Navigator.push<StorageProfile>(
       context,
@@ -1791,7 +1807,7 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
             const SizedBox(height: 12),
             Text(error!, style: const TextStyle(color: Colors.orangeAccent)),
           ],
-          if (!scanning && devices.isEmpty && wsDevices.isEmpty && error == null) ...[
+          if (!scanning && devices.isEmpty && wsDevices.isEmpty && mdnsServices.isEmpty && error == null) ...[
             const SizedBox(height: 18),
             Text(
               _tr(context, 'Нажмите «Сканировать». Поиск не гарантирует обнаружение всех NAS и компьютеров: часть устройств не поддерживает эти механизмы или блокирует multicast.', 'Tap Scan. Discovery cannot find every NAS or computer; some devices do not support these methods or block multicast.'),
@@ -1836,7 +1852,7 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
                 title: Text(service.name),
                 subtitle: Text('${service.host}:${service.port} • ${service.description}'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () => _addHost(service.host),
+                onTap: () => _addService(service),
               ),
             )),
           ],
@@ -1953,7 +1969,9 @@ class SettingsPage extends StatelessWidget {
 
 class AddConnectionPage extends StatefulWidget {
   final String? initialHost;
-  const AddConnectionPage({super.key, this.initialHost});
+  final int? initialPort;
+  final StorageProtocol? initialProtocol;
+  const AddConnectionPage({super.key, this.initialHost, this.initialPort, this.initialProtocol});
   @override
   State<AddConnectionPage> createState() => _AddConnectionPageState();
 }
@@ -1973,6 +1991,8 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
     super.initState();
     name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));
     host.text = widget.initialHost ?? '';
+    if (widget.initialProtocol != null) protocol = widget.initialProtocol!;
+    port.text = (widget.initialPort ?? protocol.defaultPort).toString();
   }
   @override
   void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); hostFingerprint.dispose(); super.dispose(); }
