@@ -78,15 +78,24 @@ void main() {
           CloudStorageService.capabilitiesFor(protocol)
               .allowsSafeNewFileUploadOf(1),
           isFalse,
-          reason: '$protocol must remain fail-closed',
+          reason: '$protocol must remain fail-closed for uploads',
         );
       }
     });
 
-    test('other protocols do not advertise unverified resume or safe upload', () {
+    test('SFTP advertises resumable download but not safe upload', () {
+      final capabilities =
+          CloudStorageService.capabilitiesFor(CloudProtocol.sftp);
+
+      expect(capabilities.download, isTrue);
+      expect(capabilities.resumableDownload, isTrue);
+      expect(capabilities.safeNewFileUpload, isFalse);
+      expect(capabilities.maxSafeNewFileUploadBytes, isNull);
+    });
+
+    test('WebDAV, FTP and FTPS keep unverified resume and upload disabled', () {
       for (final protocol in [
         CloudProtocol.webdav,
-        CloudProtocol.sftp,
         CloudProtocol.ftp,
         CloudProtocol.ftps,
       ]) {
