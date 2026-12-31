@@ -124,6 +124,20 @@ void main() {
     expect(manifest.entries, isEmpty);
   });
 
+  test('does not record manifest when persisted progress update fails', () async {
+    gateway.progressEvents = [1, 2, 3];
+
+    await expectLater(
+      executor.execute(task(), (bytes) async {
+        if (bytes == 2) throw StateError('Queue persistence failed');
+      }),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(gateway.calls, 1);
+    expect(manifest.entries, isEmpty);
+  });
+
   test('does not contact server when source fingerprint differs from queued hash', () async {
     await expectLater(
       executor.execute(task(sha256: '0' * 64), (_) async {}),
