@@ -732,6 +732,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   final _service = CloudStorageService();
   List<RemoteFileEntry> entries = [];
   String currentDirectory = '';
+  String searchQuery = '';
   bool loading = false;
   String? error;
   String? downloadingPath;
@@ -794,6 +795,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
       return;
     }
     final target = RemotePath.normalizeDirectory(directory ?? currentDirectory);
+    if (target != currentDirectory) searchQuery = '';
     setState(() { loading = true; error = null; });
     // Show a cached snapshot immediately, but label it as potentially stale.
     try {
@@ -1238,6 +1240,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             CloudProtocol.values.byName(p.protocol.name),
           );
     final canUpload = capabilities.safeNewFileUpload;
+    final normalizedSearch = searchQuery.trim().toLowerCase();
+    final visibleEntries = normalizedSearch.isEmpty
+        ? entries
+        : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch)).toList(growable: false);
     final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
     final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
     final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];
@@ -1295,6 +1301,24 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ),
         ])),
         const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            onChanged: (value) => setState(() => searchQuery = value),
+            decoration: InputDecoration(
+              hintText: _tr(context, 'Поиск в текущей папке', 'Search this folder'),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: searchQuery.isEmpty ? null : IconButton(
+                tooltip: _tr(context, 'Очистить поиск', 'Clear search'),
+                onPressed: () => setState(() => searchQuery = ''),
+                icon: const Icon(Icons.close_rounded),
+              ),
+              filled: true,
+              fillColor: Colors.black26,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+        ),
         if (showingCachedListing)
           _NeonPanel(child: Row(children: [
             Icon(Icons.history_rounded, color: Colors.orangeAccent),
@@ -1351,10 +1375,19 @@ class _FileManagerPageState extends State<FileManagerPage> {
             Row(children: [
               Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: TextStyle(color: palette.muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
-              Text('${entries.length} ${_tr(context, 'элементов', 'items')}', style: TextStyle(color: palette.primary, fontSize: 10)),
+              Text('${visibleEntries.length} ${_tr(context, 'элементов', 'items')}', style: TextStyle(color: palette.primary, fontSize: 10)),
             ]),
             const SizedBox(height: 8),
-            ...entries.map((entry) => InkWell(
+            if (visibleEntries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 22),
+                child: Center(child: Text(
+                  _tr(context, 'Ничего не найдено в этой папке.', 'No matching items in this folder.'),
+                  style: TextStyle(color: palette.muted, fontSize: 12),
+                )),
+              )
+            else
+            ...visibleEntries.map((entry) => InkWell(
               onTap: entry.isDirectory ? () => _openFolder(entry) : null,
               borderRadius: BorderRadius.circular(12),
               child: Padding(
