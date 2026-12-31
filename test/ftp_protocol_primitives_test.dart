@@ -99,4 +99,50 @@ void main() {
       );
     });
   });
+
+  group('FtpReplyStreamDecoder', () {
+    test('decodes a reply split across TCP chunks', () {
+      final decoder = FtpReplyStreamDecoder();
+      expect(decoder.add('220 Service'.codeUnits), isEmpty);
+      expect(decoder.hasPartialReply, isTrue);
+      final replies = decoder.add(' ready\\r\\n'.codeUnits);
+      expect(replies, hasLength(1));
+      expect(replies.single.code, 220);
+      expect(replies.single.message, '220 Service ready');
+      expect(decoder.hasPartialReply, isFalse);
+    });
+
+    test('decodes multiline replies split across chunks', () {
+      final decoder = FtpReplyStreamDecoder();
+      expect(decoder.add('220-Welcome\\r\\nServer'.codeUnits), isEmpty);
+      final replies = decoder.add(' ready\\r\\n220 Complete\\r\\n'.codeUnits);
+      expect(replies, hasLength(1));
+      expect(replies.single.code, 220);
+      expect(replies.single.lines, ['220-Welcome', 'Server ready', '220 Complete']);
+    });
+
+    test('decodes multiple replies from one TCP chunk', () {
+      final decoder = FtpReplyStreamDecoder();
+      final replies = decoder.add('220 Ready\\r\\n331 Password required\\r\\n'.codeUnits);
+      expect(replies.map((reply) => reply.code), [220, 331]);
+    });
+
+    test('rejects LF-only framing', () {
+      final decoder = FtpReplyStreamDecoder();
+      expect(() => decoder.add('220 Ready\\n'.codeUnits), throwsFormatException);
+      expect(decoder.hasPartialReply, isFalse);
+    });
+
+    test('enforces line length before a terminator arrives', () {
+      final decoder = FtpReplyStreamDecoder(maxLineLength: 8);
+      expect(() => decoder.add('220 12345'.codeUnits), throwsFormatException);
+    });
+
+    test('does not emit an incomplete multiline reply', () {
+      final decoder = FtpReplyStreamDecoder();
+      expect(decoder.add('220-Welcome\\r\\nStill waiting\\r\\n'.codeUnits), isEmpty);
+      expect(decoder.hasPartialReply, isTrue);
+    });
+  });
+
 }

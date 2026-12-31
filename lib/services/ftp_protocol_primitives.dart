@@ -59,6 +59,111 @@ class FtpReply {
       value.length == 3 && value.codeUnits.every((c) => c >= 48 && c <= 57);
 }
 
+
+/// Incremental FTP control-channel reply decoder.
+///
+/// TCP may split a reply across arbitrary packets or combine several replies
+/// into one packet. This decoder emits only complete RFC 959 replies and
+/// applies strict memory bounds before handing them to the higher-level client.
+class FtpReplyStreamDecoder {
+  final int maxLines;
+  final int maxLineLength;
+  final int maxTotalLength;
+
+  final List<int> _pending = <int>[];
+  final List<String> _currentLines = <String>[];
+  int? _currentCode;
+  int _currentLength = 0;
+
+  FtpReplyStreamDecoder({
+    this.maxLines = 50,
+    this.maxLineLength = 4096,
+    this.maxTotalLength = 16384,
+  });
+
+  bool get hasPartialReply =>
+      _pending.isNotEmpty || _currentLines.isNotEmpty;
+
+  /// Adds a TCP chunk and returns every complete reply found in it.
+  /// Throws [FormatException] and resets the in-progress reply on malformed
+  /// framing, invalid status lines, or configured size-limit violations.
+  List<FtpReply> add(List<int> chunk) {
+    final replies = <FtpReply>[];
+    for (final byte in chunk) {
+      if (byte == 10) {
+        if (_pending.isEmpty || _pending.last != 13) {
+          _resetCurrent();
+          throw const FormatException('FTP control lines must end with CRLF.');
+        }
+        _pending.removeLast();
+        if (_pending.contains(13)) {
+          _resetCurrent();
+          throw const FormatException('Unexpected carriage return in FTP line.');
+        }
+        final line = String.fromCharCodes(_pending);
+        _pending.clear();
+        if (line.length > maxLineLength) {
+          _resetCurrent();
+          throw const FormatException('FTP reply line is too long.');
+        }
+        _currentLength += line.length;
+        if (_currentLength > maxTotalLength ||
+            _currentLines.length >= maxLines) {
+          _resetCurrent();
+          throw const FormatException('FTP reply exceeds configured limits.');
+        }
+        _currentLines.add(line);
+
+        if (_currentLines.length == 1) {
+          if (line.length < 4 ||
+              !_isThreeDigitCode(line.substring(0, 3)) ||
+              (line[3] != ' ' && line[3] != '-')) {
+            _resetCurrent();
+            throw const FormatException('Malformed FTP reply status line.');
+          }
+          _currentCode = int.parse(line.substring(0, 3));
+          if (line[3] == ' ') {
+            replies.add(_finishReply());
+          }
+        } else if (_currentLines.first[3] == '-') {
+          final code = _currentCode!;
+          if (line.startsWith('$code ')) {
+            replies.add(_finishReply());
+          }
+        } else {
+          _resetCurrent();
+          throw const FormatException('Unexpected FTP reply continuation.');
+        }
+      } else {
+        _pending.add(byte);
+        if (_pending.length > maxLineLength + 1) {
+          _resetCurrent();
+          throw const FormatException('FTP reply line is too long.');
+        }
+      }
+    }
+    return replies;
+  }
+
+  FtpReply _finishReply() {
+    final reply = FtpReply.parse(
+      List<String>.of(_currentLines),
+      maxLines: maxLines,
+      maxLineLength: maxLineLength,
+      maxTotalLength: maxTotalLength,
+    );
+    _resetCurrent();
+    return reply;
+  }
+
+  void _resetCurrent() {
+    _pending.clear();
+    _currentLines.clear();
+    _currentCode = null;
+    _currentLength = 0;
+  }
+}
+
 /// A passive data endpoint. The host always comes from the authenticated
 /// control connection, never from an untrusted PASV address in the reply.
 /// This prevents classic FTP bounce / server-directed arbitrary-host connects.
