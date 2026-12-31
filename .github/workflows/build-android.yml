@@ -54,7 +54,7 @@ jobs:
           - group: Storage safety and upload rules
             test_files: test/upload_category_test.dart test/upload_resume_checkpoint_test.dart test/upload_resume_checkpoint_store_test.dart
           - group: File manager models
-            test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart test/ssdp_discovery_test.dart test/ws_discovery_test.dart test/mdns_discovery_test.dart
+            test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart test/ssdp_discovery_test.dart test/ws_discovery_test.dart test/mdns_discovery_test.dart test/tcp_endpoint_probe_test.dart
           - group: Settings and UI
             test_files: test/backup_settings_test.dart test/app_theme_test.dart test/widget_test.dart
     steps:

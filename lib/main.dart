@@ -24,6 +24,7 @@ import 'services/disposable_cache.dart';
 import 'services/ssdp_discovery.dart';
 import 'services/ws_discovery.dart';
 import 'services/mdns_discovery.dart';
+import 'services/tcp_endpoint_probe.dart';
 import 'theme/app_theme.dart';
 
 const _bg = Color(0xFF030912);
@@ -1750,6 +1751,35 @@ class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
   }
 
   Future<void> _addService(MdnsDiscoveredService service) async {
+    final reachable = await TcpEndpointProbe.isReachable(
+      service.host,
+      service.port,
+    );
+    if (!mounted) return;
+    if (!reachable) {
+      final continueAnyway = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(_tr(context, 'Устройство не отвечает', 'Device is not responding')),
+          content: Text(_tr(
+            context,
+            'Служба была обнаружена, но порт ${service.port} сейчас не отвечает. Устройство могло отключиться или блокировать проверку. Всё равно открыть настройки подключения?',
+            'The service was discovered, but port ${service.port} is not responding now. The device may be offline or blocking the probe. Open connection settings anyway?',
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(_tr(context, 'Отмена', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(_tr(context, 'Продолжить', 'Continue')),
+            ),
+          ],
+        ),
+      );
+      if (continueAnyway != true || !mounted) return;
+    }
     final suggested = service.suggestedProtocolName;
     final protocol = suggested == null ? null : StorageProtocol.values.byName(suggested);
     final profile = await Navigator.push<StorageProfile>(
