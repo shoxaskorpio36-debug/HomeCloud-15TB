@@ -47,7 +47,7 @@ void main() {
       final subscription = server.listen((socket) async {
         // Let the client establish its stream subscription before greeting.
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        socket.write('NOTICE: maintenance window\\r\\nSSH-2.0-TestServer\\r\\n');
+        socket.write('NOTICE: maintenance window\r\nSSH-2.0-TestServer\r\n');
         await socket.flush();
       });
       final result = await ProtocolHandshakeProbe.probe(
@@ -62,7 +62,7 @@ void main() {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final subscription = server.listen((socket) async {
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        socket.write('220-Test FTP\\r\\n220 Ready\\r\\n');
+        socket.write('220-Test FTP\r\n220 Ready\r\n');
         await socket.flush();
       });
       final result = await ProtocolHandshakeProbe.probe(
