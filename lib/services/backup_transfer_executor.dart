@@ -118,7 +118,7 @@ class BackupTransferExecutor {
     void onProgress(int sentBytes, int totalBytes) {
       if (sentBytes < 0 ||
           sentBytes > task.totalBytes ||
-          (totalBytes > 0 && totalBytes != task.totalBytes)) {
+          totalBytes != task.totalBytes) {
         throw StateError('Сервер сообщил некорректный прогресс загрузки.');
       }
       // Queue progress is monotonic. A retried non-resumable upload may start
