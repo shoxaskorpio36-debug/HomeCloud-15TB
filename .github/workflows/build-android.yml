@@ -1,0 +1,125 @@
+name: Build HomeCloud Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_apk:
+        description: 'Build a control APK (major milestone only)'
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [ main, master, 'feature/**' ]
+
+jobs:
+  analyze:
+    name: Dart analysis and dependency validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Validate dependency graph
+        run: flutter pub deps --style=compact
+      - name: Analyze Dart code
+        run: flutter analyze --no-pub --no-fatal-infos
+
+  tests:
+    name: Test group - ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: Queue and persistence
+            test_files: test/transfer_queue_manager_test.dart test/transfer_queue_store_test.dart test/transfer_task_test.dart
+          - group: Dispatcher and concurrency
+            test_files: test/transfer_dispatcher_test.dart
+          - group: Resume and integrity
+            test_files: test/resumable_download_test.dart test/resume_integrity_test.dart
+          - group: Device identity and folder bindings
+            test_files: test/backup_device_identity_store_test.dart test/backup_folder_binding_store_test.dart
+          - group: Backup manifest and hashing
+            test_files: test/backup_manifest_entry_test.dart test/backup_manifest_migration_test.dart test/backup_file_hasher_test.dart
+          - group: Backup planning and scheduling
+            test_files: test/backup_planner_test.dart test/backup_queue_scheduler_test.dart
+          - group: Automatic backup policy
+            test_files: test/automatic_backup_policy_test.dart test/automatic_backup_run_ledger_test.dart test/automatic_backup_coordinator_test.dart
+          - group: Storage safety and upload rules
+            test_files: test/upload_category_test.dart test/upload_resume_checkpoint_test.dart test/upload_resume_checkpoint_store_test.dart
+          - group: File manager models
+            test_files: test/remote_file_entry_test.dart test/disposable_cache_test.dart test/ssdp_discovery_test.dart test/ws_discovery_test.dart test/mdns_discovery_test.dart test/tcp_endpoint_probe_test.dart test/protocol_handshake_probe_test.dart test/smb2_negotiate_probe_test.dart test/ftp_protocol_primitives_test.dart
+          - group: Settings and UI
+            test_files: test/backup_settings_test.dart test/app_theme_test.dart test/widget_test.dart
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Run test group
+        run: flutter test --no-pub ${{ matrix.test_files }}
+
+  build:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_apk) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]')) }}
+    needs: [analyze, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name homecloud15tb .
+      - name: Configure Java core library desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          if "isCoreLibraryDesugaringEnabled = true" not in s:
+              s = s.replace(
+                  "compileOptions {",
+                  "compileOptions {" + chr(10) + "        isCoreLibraryDesugaringEnabled = true",
+                  1
+              )
+          if "coreLibraryDesugaring(" not in s:
+              marker = "dependencies {"
+              dependency = "dependencies {" + chr(10) + '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if marker in s:
+                  s = s.replace(marker, dependency, 1)
+              else:
+                  s += chr(10) * 2 + "dependencies {" + chr(10) + '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' + chr(10) + "}" + chr(10)
+          p.write_text(s)
+          PY
+      - name: Set Android app display name
+        run: sed -i 's/android:label="homecloud15tb"/android:label="Home Cloud"/' android/app/src/main/AndroidManifest.xml
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Home-Cloud-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
