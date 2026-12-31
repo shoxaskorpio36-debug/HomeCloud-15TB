@@ -148,7 +148,7 @@ class CloudStorageService {
       throw ArgumentError('Для безопасной приостановки требуется постоянный путь частичного файла.');
     }
     if (control != null && !capabilitiesFor(c.protocol).resumableDownload) {
-      throw UnsupportedError('Кооперативная приостановка пока поддерживается только для возобновляемой передачи SMB.');
+      throw UnsupportedError('Кооперативная приостановка поддерживается только для возобновляемых передач SMB и SFTP.');
     }
     if (resumeFilePath != null) {
       if (!capabilitiesFor(c.protocol).resumableDownload) {
