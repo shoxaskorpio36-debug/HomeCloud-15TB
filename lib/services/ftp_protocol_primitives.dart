@@ -116,7 +116,110 @@ class FtpReplyStreamDecoder {
 
         if (_currentLines.length == 1) {
           if (line.length < 4 ||
-              !_isThreeDigitCode(line.substring(0, 3)) ||
+              !RegExp(r'^[0-9]{3} ||
+              (line[3] != ' ' && line[3] != '-')) {
+            _resetCurrent();
+            throw const FormatException('Malformed FTP reply status line.');
+          }
+          _currentCode = int.parse(line.substring(0, 3));
+          if (line[3] == ' ') {
+            replies.add(_finishReply());
+          }
+        } else if (_currentLines.first[3] == '-') {
+          final code = _currentCode!;
+          if (line.startsWith('$code ')) {
+            replies.add(_finishReply());
+          }
+        } else {
+          _resetCurrent();
+          throw const FormatException('Unexpected FTP reply continuation.');
+        }
+      } else {
+        _pending.add(byte);
+        if (_pending.length > maxLineLength + 1) {
+          _resetCurrent();
+          throw const FormatException('FTP reply line is too long.');
+        }
+      }
+    }
+    return replies;
+  }
+
+  FtpReply _finishReply() {
+    final reply = FtpReply.parse(
+      List<String>.of(_currentLines),
+      maxLines: maxLines,
+      maxLineLength: maxLineLength,
+      maxTotalLength: maxTotalLength,
+    );
+    _resetCurrent();
+    return reply;
+  }
+
+  void _resetCurrent() {
+    _pending.clear();
+    _currentLines.clear();
+    _currentCode = null;
+    _currentLength = 0;
+  }
+}
+
+/// A passive data endpoint. The host always comes from the authenticated
+/// control connection, never from an untrusted PASV address in the reply.
+/// This prevents classic FTP bounce / server-directed arbitrary-host connects.
+class FtpPassiveEndpoint {
+  final String host;
+  final int port;
+
+  const FtpPassiveEndpoint({required this.host, required this.port});
+
+  static FtpPassiveEndpoint parseEpsv(
+    String reply, {
+    required String controlHost,
+  }) {
+    final match = RegExp(r'\((.)(?:\1){2}([0-9]{1,5})\1\)').firstMatch(reply);
+    if (match == null) {
+      throw const FormatException('Malformed FTP EPSV response.');
+    }
+    final port = int.parse(match.group(2)!);
+    _validatePort(port);
+    if (controlHost.trim().isEmpty) {
+      throw const FormatException('Missing FTP control host.');
+    }
+    return FtpPassiveEndpoint(host: controlHost, port: port);
+  }
+
+  static FtpPassiveEndpoint parsePasv(
+    String reply, {
+    required String controlHost,
+  }) {
+    final match = RegExp(
+      r'\(([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})\)',
+    ).firstMatch(reply);
+    if (match == null || controlHost.trim().isEmpty) {
+      throw const FormatException('Malformed FTP PASV response.');
+    }
+    final values = List<int>.generate(
+      6,
+      (index) => int.parse(match.group(index + 1)!),
+    );
+    if (values.any((value) => value < 0 || value > 255)) {
+      throw const FormatException('FTP PASV tuple value is out of range.');
+    }
+    final port = values[4] * 256 + values[5];
+    _validatePort(port);
+    // Intentionally ignore values[0..3]. A malicious or misconfigured server
+    // must not redirect the client to a different host.
+    return FtpPassiveEndpoint(host: controlHost, port: port);
+  }
+
+  static void _validatePort(int port) {
+    if (port < 1 || port > 65535) {
+      throw const FormatException('FTP passive port is out of range.');
+    }
+  }
+}
+).hasMatch(line.substring(0, 3)) ||
               (line[3] != ' ' && line[3] != '-')) {
             _resetCurrent();
             throw const FormatException('Malformed FTP reply status line.');
