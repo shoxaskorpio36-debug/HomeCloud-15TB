@@ -57,6 +57,27 @@ void main() {
       );
     });
 
+    test('SFTP source metadata rejects timestamp availability changes', () {
+      expect(
+        CloudStorageService.sftpSourceMetadataUnchanged(
+          initialSize: 100,
+          finalSize: 100,
+          initialModifyTime: 1000,
+          finalModifyTime: null,
+        ),
+        isFalse,
+      );
+      expect(
+        CloudStorageService.sftpSourceMetadataUnchanged(
+          initialSize: 100,
+          finalSize: 100,
+          initialModifyTime: null,
+          finalModifyTime: 1000,
+        ),
+        isFalse,
+      );
+    });
+
     test('SFTP source metadata allows unchanged size when server omits timestamps', () {
       expect(
         CloudStorageService.sftpSourceMetadataUnchanged(
