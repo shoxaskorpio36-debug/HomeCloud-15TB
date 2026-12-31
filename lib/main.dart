@@ -773,7 +773,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
   @override
   void didUpdateWidget(covariant FileManagerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_keyOf(oldWidget.profile) != _keyOf(widget.profile)) {
+    // A changed pinned SFTP host key is a connection identity change even
+    // when the visible profile fields stay identical. Invalidate in-flight
+    // listings and reload instead of retaining data from the old trust state.
+    if (_keyOf(oldWidget.profile) != _keyOf(widget.profile) ||
+        oldWidget.profile?.hostFingerprint != widget.profile?.hostFingerprint) {
       currentDirectory = '';
       searchQuery = '';
       entries = [];
