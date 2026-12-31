@@ -104,8 +104,12 @@ class CloudStorageService {
     if (initialSize == null || finalSize == null || initialSize != finalSize) {
       return false;
     }
+    // A timestamp disappearing or appearing mid-transfer means the
+    // server's metadata response changed; do not silently weaken validation.
+    if ((initialModifyTime == null) != (finalModifyTime == null)) {
+      return false;
+    }
     if (initialModifyTime != null &&
-        finalModifyTime != null &&
         initialModifyTime != finalModifyTime) {
       return false;
     }
