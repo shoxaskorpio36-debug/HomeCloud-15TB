@@ -169,5 +169,48 @@ void main() {
         );
       }
     });
+
+    test('WebDAV resume remains disabled until HTTP range headers are verifiable', () {
+      final capabilities =
+          CloudStorageService.capabilitiesFor(CloudProtocol.webdav);
+
+      expect(capabilities.download, isTrue);
+      expect(capabilities.resumableDownload, isFalse);
+      expect(capabilities.safeNewFileUpload, isFalse);
+      expect(capabilities.maxSafeNewFileUploadBytes, isNull);
+    });
+
+    test('WebDAV rejects resume and pause before any network access', () async {
+      final service = CloudStorageService();
+      final connection = CloudConnection(
+        protocol: CloudProtocol.webdav,
+        host: 'example.invalid',
+        port: 443,
+        username: 'user',
+        password: 'password',
+        path: '/',
+      );
+
+      await expectLater(
+        service.downloadFile(
+          connection,
+          remotePath: 'remote.bin',
+          destinationPath: 'unused.bin',
+          resumeFilePath: 'partial.bin',
+        ),
+        throwsA(isA<UnsupportedError>()),
+      );
+
+      await expectLater(
+        service.downloadFile(
+          connection,
+          remotePath: 'remote.bin',
+          destinationPath: 'unused.bin',
+          resumeFilePath: 'partial.bin',
+          control: TransferControl(),
+        ),
+        throwsA(isA<UnsupportedError>()),
+      );
+    });
   });
 }
