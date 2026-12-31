@@ -33,21 +33,61 @@ class RemoteFileEntry {
     return RemoteFileKind.other;
   }
 
-  /// Stable file-manager ordering: folders first, then names ignoring case.
-  /// The original spelling is the final tie-breaker for deterministic lists.
-  static List<RemoteFileEntry> sortForDisplay(
-    Iterable<RemoteFileEntry> entries,
-  ) {
+  /// Stable file-manager ordering. Folders always stay first, while unknown
+  /// size/date metadata stays last regardless of sort direction.
+  static List<RemoteFileEntry> sortForFileManager(
+    Iterable<RemoteFileEntry> entries, {
+    String mode = 'name',
+    bool descending = false,
+  }) {
     final sorted = entries.toList();
+    int compareNames(RemoteFileEntry a, RemoteFileEntry b) {
+      final folded = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return folded != 0 ? folded : a.name.compareTo(b.name);
+    }
+
     sorted.sort((a, b) {
       if (a.isDirectory != b.isDirectory) {
         return a.isDirectory ? -1 : 1;
       }
-      final byFoldedName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      return byFoldedName != 0 ? byFoldedName : a.name.compareTo(b.name);
+
+      int comparison;
+      switch (mode) {
+        case 'size':
+          if (a.sizeBytes == null || b.sizeBytes == null) {
+            if (a.sizeBytes == null && b.sizeBytes != null) return 1;
+            if (a.sizeBytes != null && b.sizeBytes == null) return -1;
+            return compareNames(a, b);
+          }
+          comparison = a.sizeBytes!.compareTo(b.sizeBytes!);
+          break;
+        case 'date':
+          if (a.modifiedAt == null || b.modifiedAt == null) {
+            if (a.modifiedAt == null && b.modifiedAt != null) return 1;
+            if (a.modifiedAt != null && b.modifiedAt == null) return -1;
+            return compareNames(a, b);
+          }
+          comparison = a.modifiedAt!.compareTo(b.modifiedAt!);
+          break;
+        case 'type':
+          comparison = a.kind.index.compareTo(b.kind.index);
+          break;
+        default:
+          comparison = compareNames(a, b);
+      }
+
+      if (comparison != 0) {
+        return descending ? -comparison : comparison;
+      }
+      return compareNames(a, b);
     });
     return List<RemoteFileEntry>.unmodifiable(sorted);
   }
+
+  /// Backward-compatible default ordering for cache snapshots.
+  static List<RemoteFileEntry> sortForDisplay(
+    Iterable<RemoteFileEntry> entries,
+  ) => sortForFileManager(entries);
 }
 
 /// Validates paths before they are passed to a remote read/upload operation.

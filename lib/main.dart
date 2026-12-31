@@ -1216,44 +1216,6 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
-  List<RemoteFileEntry> _sortEntries(Iterable<RemoteFileEntry> source) {
-    final result = source.toList();
-    result.sort((a, b) {
-      // Keep folders above files for every sorting mode.
-      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
-      int comparison;
-      switch (sortMode) {
-        case 'size':
-          if (a.sizeBytes == null || b.sizeBytes == null) {
-            // Unknown sizes remain at the bottom in both sort directions.
-            return a.sizeBytes == null
-                ? (b.sizeBytes == null ? 0 : 1)
-                : -1;
-          }
-          comparison = a.sizeBytes!.compareTo(b.sizeBytes!);
-          break;
-        case 'date':
-          if (a.modifiedAt == null || b.modifiedAt == null) {
-            // Unknown dates remain at the bottom in both sort directions.
-            return a.modifiedAt == null
-                ? (b.modifiedAt == null ? 0 : 1)
-                : -1;
-          }
-          comparison = a.modifiedAt!.compareTo(b.modifiedAt!);
-          break;
-        case 'type':
-          comparison = a.kind.index.compareTo(b.kind.index);
-          break;
-        default:
-          comparison = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      }
-      if (comparison != 0) {
-        return sortDescending ? -comparison : comparison;
-      }
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-    return result;
-  }
 
   void _openFolder(RemoteFileEntry entry) {
     if (showingCachedListing) {
@@ -1343,7 +1305,9 @@ class _FileManagerPageState extends State<FileManagerPage> {
     final filteredEntries = normalizedSearch.isEmpty
         ? entries
         : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch));
-    final visibleEntries = _sortEntries(filteredEntries);
+    final visibleEntries = RemoteFileEntry.sortForFileManager(
+      filteredEntries, mode: sortMode, descending: sortDescending,
+    );
     final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
     final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
     final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];

@@ -43,6 +43,63 @@ void main() {
       expect(() => sorted.add(entries.first), throwsUnsupportedError);
     });
 
+    test('sorts by size with unknown sizes last in both directions', () {
+      const entries = [
+        RemoteFileEntry(name: 'unknown-b.txt', path: 'unknown-b.txt', isDirectory: false),
+        RemoteFileEntry(name: 'large.txt', path: 'large.txt', isDirectory: false, sizeBytes: 900),
+        RemoteFileEntry(name: 'folder', path: 'folder', isDirectory: true),
+        RemoteFileEntry(name: 'small.txt', path: 'small.txt', isDirectory: false, sizeBytes: 10),
+        RemoteFileEntry(name: 'unknown-a.txt', path: 'unknown-a.txt', isDirectory: false),
+      ];
+
+      final ascending = RemoteFileEntry.sortForFileManager(entries, mode: 'size');
+      final descending = RemoteFileEntry.sortForFileManager(
+        entries, mode: 'size', descending: true,
+      );
+
+      expect(ascending.map((entry) => entry.name),
+          ['folder', 'small.txt', 'large.txt', 'unknown-a.txt', 'unknown-b.txt']);
+      expect(descending.map((entry) => entry.name),
+          ['folder', 'large.txt', 'small.txt', 'unknown-a.txt', 'unknown-b.txt']);
+    });
+
+    test('sorts by modified date with unknown dates last in both directions', () {
+      final old = DateTime.utc(2025);
+      final recent = DateTime.utc(2026);
+      final entries = [
+        const RemoteFileEntry(name: 'unknown-b.txt', path: 'unknown-b.txt', isDirectory: false),
+        RemoteFileEntry(name: 'recent.txt', path: 'recent.txt', isDirectory: false, modifiedAt: recent),
+        RemoteFileEntry(name: 'old.txt', path: 'old.txt', isDirectory: false, modifiedAt: old),
+        const RemoteFileEntry(name: 'unknown-a.txt', path: 'unknown-a.txt', isDirectory: false),
+      ];
+
+      final ascending = RemoteFileEntry.sortForFileManager(entries, mode: 'date');
+      final descending = RemoteFileEntry.sortForFileManager(
+        entries, mode: 'date', descending: true,
+      );
+
+      expect(ascending.map((entry) => entry.name),
+          ['old.txt', 'recent.txt', 'unknown-a.txt', 'unknown-b.txt']);
+      expect(descending.map((entry) => entry.name),
+          ['recent.txt', 'old.txt', 'unknown-a.txt', 'unknown-b.txt']);
+    });
+
+    test('keeps folders first in descending mode and uses names for type ties', () {
+      const entries = [
+        RemoteFileEntry(name: 'zeta.jpg', path: 'zeta.jpg', isDirectory: false),
+        RemoteFileEntry(name: 'Alpha.jpg', path: 'Alpha.jpg', isDirectory: false),
+        RemoteFileEntry(name: 'folder-z', path: 'folder-z', isDirectory: true),
+        RemoteFileEntry(name: 'folder-a', path: 'folder-a', isDirectory: true),
+      ];
+
+      final sorted = RemoteFileEntry.sortForFileManager(
+        entries, mode: 'type', descending: true,
+      );
+
+      expect(sorted.map((entry) => entry.name),
+          ['folder-a', 'folder-z', 'Alpha.jpg', 'zeta.jpg']);
+    });
+
     test('identifies directories', () {
       const entry = RemoteFileEntry(
         name: 'Photos',
