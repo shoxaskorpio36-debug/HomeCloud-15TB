@@ -733,6 +733,8 @@ class _FileManagerPageState extends State<FileManagerPage> {
   List<RemoteFileEntry> entries = [];
   String currentDirectory = '';
   String searchQuery = '';
+  String sortMode = 'name';
+  bool sortDescending = false;
   bool loading = false;
   String? error;
   String? downloadingPath;
@@ -1214,6 +1216,45 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
+  List<RemoteFileEntry> _sortEntries(Iterable<RemoteFileEntry> source) {
+    final result = source.toList();
+    result.sort((a, b) {
+      // Keep folders above files for every sorting mode.
+      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+      int comparison;
+      switch (sortMode) {
+        case 'size':
+          if (a.sizeBytes == null || b.sizeBytes == null) {
+            comparison = a.sizeBytes == null
+                ? (b.sizeBytes == null ? 0 : 1)
+                : -1;
+          } else {
+            comparison = a.sizeBytes!.compareTo(b.sizeBytes!);
+          }
+          break;
+        case 'date':
+          if (a.modifiedAt == null || b.modifiedAt == null) {
+            comparison = a.modifiedAt == null
+                ? (b.modifiedAt == null ? 0 : 1)
+                : -1;
+          } else {
+            comparison = a.modifiedAt!.compareTo(b.modifiedAt!);
+          }
+          break;
+        case 'type':
+          comparison = a.kind.index.compareTo(b.kind.index);
+          break;
+        default:
+          comparison = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      }
+      if (comparison != 0) {
+        return sortDescending ? -comparison : comparison;
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return result;
+  }
+
   String _directoryLabel(BuildContext context) => currentDirectory.isEmpty ? _tr(context, 'Корневая папка', 'Root folder') : currentDirectory;
   void _openFolder(RemoteFileEntry entry) {
     if (showingCachedListing) {
@@ -1242,9 +1283,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
           );
     final canUpload = capabilities.safeNewFileUpload;
     final normalizedSearch = searchQuery.trim().toLowerCase();
-    final visibleEntries = normalizedSearch.isEmpty
+    final filteredEntries = normalizedSearch.isEmpty
         ? entries
-        : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch)).toList(growable: false);
+        : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch));
+    final visibleEntries = _sortEntries(filteredEntries);
     final categoryNameIndex = Localizations.localeOf(context).languageCode == 'en' ? 1 : 0;
     final photoFolder = UploadCategoryClassifier.classify('sample.jpg').folderNames[categoryNameIndex];
     final videoFolder = UploadCategoryClassifier.classify('sample.mp4').folderNames[categoryNameIndex];
@@ -1376,6 +1418,26 @@ class _FileManagerPageState extends State<FileManagerPage> {
             Row(children: [
               Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: TextStyle(color: palette.muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
+              PopupMenuButton<String>(
+                tooltip: _tr(context, 'Сортировка', 'Sort'),
+                onSelected: (value) => setState(() => sortMode = value),
+                icon: Icon(Icons.sort_rounded, color: palette.primary, size: 20),
+                itemBuilder: (context) => [
+                  PopupMenuItem(value: 'name', child: Text(_tr(context, 'По имени', 'By name'))),
+                  PopupMenuItem(value: 'size', child: Text(_tr(context, 'По размеру', 'By size'))),
+                  PopupMenuItem(value: 'date', child: Text(_tr(context, 'По дате изменения', 'By modified date'))),
+                  PopupMenuItem(value: 'type', child: Text(_tr(context, 'По типу', 'By type'))),
+                ],
+              ),
+              IconButton(
+                tooltip: sortDescending
+                    ? _tr(context, 'По убыванию', 'Descending')
+                    : _tr(context, 'По возрастанию', 'Ascending'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => sortDescending = !sortDescending),
+                icon: Icon(sortDescending ? Icons.south_rounded : Icons.north_rounded,
+                    color: palette.primary, size: 18),
+              ),
               Text('${visibleEntries.length} ${_tr(context, 'элементов', 'items')}', style: TextStyle(color: palette.primary, fontSize: 10)),
             ]),
             const SizedBox(height: 8),
