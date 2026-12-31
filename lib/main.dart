@@ -442,6 +442,7 @@ class HomeShell extends StatefulWidget {
 }
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  int selectedProfileIndex = -1;
   List<StorageProfile> profiles = [];
   @override
   void initState() { super.initState(); _loadProfiles(); }
@@ -450,22 +451,54 @@ class _HomeShellState extends State<HomeShell> {
     final raw = prefs.getString('storage_profiles');
     if (raw != null) {
       try { profiles = (jsonDecode(raw) as List).map((e) => StorageProfile.fromJson(e)).toList(); } catch (_) {}
-      if (mounted) setState(() {});
     }
+    final savedIndex = prefs.getInt('active_storage_profile_index') ?? -1;
+    selectedProfileIndex = profiles.isEmpty ? -1 : savedIndex.clamp(0, profiles.length - 1);
+    if (mounted) setState(() {});
   }
+  StorageProfile? get activeProfile =>
+      selectedProfileIndex >= 0 && selectedProfileIndex < profiles.length
+          ? profiles[selectedProfileIndex]
+          : null;
   Future<void> _saveProfiles() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('storage_profiles', jsonEncode(profiles.map((e) => e.toJson()).toList()));
+    await prefs.setInt('active_storage_profile_index', selectedProfileIndex);
+  }
+  Future<void> _selectProfile(int value) async {
+    if (value < 0 || value >= profiles.length) return;
+    setState(() => selectedProfileIndex = value);
+    await _saveProfiles();
+  }
+  Future<void> _deleteProfile(int value) async {
+    if (value < 0 || value >= profiles.length) return;
+    setState(() {
+      profiles.removeAt(value);
+      if (profiles.isEmpty) {
+        selectedProfileIndex = -1;
+      } else if (selectedProfileIndex > value) {
+        selectedProfileIndex--;
+      } else if (selectedProfileIndex == value) {
+        selectedProfileIndex = value.clamp(0, profiles.length - 1);
+      }
+    });
+    await _saveProfiles();
   }
   Future<void> _addProfile() async {
     final profile = await Navigator.push<StorageProfile>(context, MaterialPageRoute(builder: (_) => const AddConnectionPage()));
-    if (profile != null) { setState(() => profiles.add(profile)); await _saveProfiles(); }
+    if (profile != null) {
+      setState(() {
+        profiles.add(profile);
+        selectedProfileIndex = profiles.length - 1;
+      });
+      await _saveProfiles();
+    }
   }
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(profile: profiles.isEmpty ? null : profiles.last),
-      FileManagerPage(profile: profiles.isEmpty ? null : profiles.last),
+      HomePage(profile: activeProfile),
+      FileManagerPage(profile: activeProfile),
       SimplePage(title: _tr(context, 'Фото и видео', 'Photos & videos'), icon: Icons.photo_library_outlined, message: _tr(context, 'Автоматическое резервное копирование фото и видео будет доступно после подключения фоновых заданий.', 'Automatic photo and video backup will be available after background tasks are connected.')),
       TransferQueuePage(
         queue: _transferQueue,
@@ -498,8 +531,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
       SettingsPage(
         profiles: profiles,
+        selectedProfileIndex: selectedProfileIndex,
+        onSelectProfile: _selectProfile,
         onAdd: _addProfile,
-        onDelete: (i) async { setState(() => profiles.removeAt(i)); await _saveProfiles(); },
+        onDelete: _deleteProfile,
         onLanguageChanged: widget.onLanguageChanged,
         themeStyle: widget.themeStyle,
         onThemeChanged: widget.onThemeChanged,
@@ -1627,6 +1662,8 @@ class _FileActionCard extends StatelessWidget {
 
 class SettingsPage extends StatelessWidget {
   final List<StorageProfile> profiles;
+  final int selectedProfileIndex;
+  final ValueChanged<int> onSelectProfile;
   final VoidCallback onAdd;
   final ValueChanged<int> onDelete;
   final ValueChanged<String> onLanguageChanged;
@@ -1635,6 +1672,8 @@ class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
     required this.profiles,
+    required this.selectedProfileIndex,
+    required this.onSelectProfile,
     required this.onAdd,
     required this.onDelete,
     required this.onLanguageChanged,
@@ -1681,7 +1720,35 @@ class SettingsPage extends StatelessWidget {
       const SizedBox(height: 8),
       Text(_tr(context, 'Добавляйте несколько серверов и выбирайте подходящий протокол.', 'Add multiple servers and choose the connection you need.'), style: TextStyle(color: palette.muted)),
       const SizedBox(height: 14),
-      ...profiles.asMap().entries.map((e) => Card(color: palette.surface, child: ListTile(leading: Icon(e.value.protocol.icon, color: palette.primary), title: Text(e.value.name), subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key))))),
+      if (profiles.isNotEmpty) ...[
+        DropdownButtonFormField<int>(
+          value: selectedProfileIndex >= 0 && selectedProfileIndex < profiles.length
+              ? selectedProfileIndex
+              : 0,
+          decoration: InputDecoration(
+            labelText: _tr(context, 'Активное хранилище', 'Active storage'),
+          ),
+          items: profiles.asMap().entries.map((entry) => DropdownMenuItem(
+            value: entry.key,
+            child: Text(entry.value.name, overflow: TextOverflow.ellipsis),
+          )).toList(),
+          onChanged: (value) {
+            if (value != null) onSelectProfile(value);
+          },
+        ),
+        const SizedBox(height: 10),
+      ],
+      ...profiles.asMap().entries.map((e) => Card(color: palette.surface, child: ListTile(
+        leading: Icon(e.value.protocol.icon, color: palette.primary),
+        title: Text(e.value.name),
+        subtitle: Text('${e.value.protocol.label} • ${e.value.host}:${e.value.port}'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (e.key == selectedProfileIndex)
+            Icon(Icons.check_circle, color: palette.primary),
+          IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(e.key)),
+        ]),
+        onTap: () => onSelectProfile(e.key),
+      ))),
       FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить подключение', 'Add connection'))),
       const SizedBox(height: 20),
       ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: palette.primary), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
