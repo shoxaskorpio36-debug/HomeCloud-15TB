@@ -114,7 +114,12 @@ class CloudStorageService {
     String expectedFingerprint,
   ) async {
     try {
-      return await client.connect().timeout(const Duration(seconds: 20));
+      final connected =
+          await client.connect().timeout(const Duration(seconds: 20));
+      if (!connected) {
+        throw StateError('SFTP-сервер отклонил соединение.');
+      }
+      return true;
     } catch (_) {
       final message = sftpHostKeyRejectionMessage(
         observedFingerprint: observedFingerprint(),
