@@ -14,13 +14,18 @@ class ResumeIntegrity {
 
   static const int defaultChunkSize = 1024 * 1024;
 
-  static Future<String> hashLocalPrefix(File file, int length) async {
+  static Future<String> hashLocalPrefix(
+    File file,
+    int length, {
+    void Function()? checkpoint,
+  }) async {
     if (length < 0) throw ArgumentError.value(length, 'length');
     final sink = _DigestSink();
     final converter = sha256.startChunkedConversion(sink);
     var count = 0;
     try {
       await for (final chunk in file.openRead(0, length)) {
+        checkpoint?.call();
         converter.add(chunk);
         count += chunk.length;
       }
@@ -37,6 +42,7 @@ class ResumeIntegrity {
     RemoteRangeReader readRange,
     int length, {
     int chunkSize = defaultChunkSize,
+    void Function()? checkpoint,
   }) async {
     if (length < 0) throw ArgumentError.value(length, 'length');
     if (chunkSize <= 0) throw ArgumentError.value(chunkSize, 'chunkSize');
@@ -46,6 +52,7 @@ class ResumeIntegrity {
     var position = 0;
     try {
       while (position < length) {
+        checkpoint?.call();
         final remaining = length - position;
         final requestedLength = remaining < chunkSize ? remaining : chunkSize;
         final bytes = await readRange(
@@ -74,12 +81,16 @@ class ResumeIntegrity {
     required RemoteRangeReader readRemote,
     required int length,
     int chunkSize = defaultChunkSize,
+    void Function()? checkpoint,
   }) async {
-    final localHash = await hashLocalPrefix(localFile, length);
+    final localHash = await hashLocalPrefix(
+      localFile, length, checkpoint: checkpoint,
+    );
     final remoteHash = await hashRemotePrefix(
       readRemote,
       length,
       chunkSize: chunkSize,
+      checkpoint: checkpoint,
     );
     return localHash == remoteHash;
   }
