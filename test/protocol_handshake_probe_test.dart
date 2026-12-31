@@ -84,6 +84,31 @@ void main() {
       await subscription.cancel();
       await server.close();
     });
+
+    test('uses explicit AUTH TLS for FTPS on the control port', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      var received = '';
+      final subscription = server.listen((client) async {
+        client.write('220 Test FTP ready\\r\\n');
+        await client.flush();
+        client.listen((bytes) async {
+          received += String.fromCharCodes(bytes);
+          if (received.contains('AUTH TLS\\r\\n')) {
+            client.write('500 AUTH TLS unavailable\\r\\n');
+            await client.flush();
+          }
+        });
+      });
+      final result = await ProtocolHandshakeProbe.probe(
+        protocol: 'ftps', host: '127.0.0.1', port: server.port,
+      );
+      expect(received, contains('AUTH TLS'));
+      expect(result.protocol, 'ftps');
+      expect(result.status, ProtocolProbeStatus.notDetected);
+      await subscription.cancel();
+      await server.close();
+    });
+
     test('rejects invalid endpoints', () async {
       final result = await ProtocolHandshakeProbe.probe(protocol: 'sftp', host: '', port: 22);
       expect(result.status, ProtocolProbeStatus.notDetected);

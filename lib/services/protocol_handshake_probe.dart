@@ -33,7 +33,9 @@ class ProtocolHandshakeProbe {
       case 'ftp':
         return _ftp(host, port, timeout);
       case 'ftps':
-        return _ftp(host, port, timeout, tls: useTls || port == 990);
+        return _ftp(host, port, timeout, tlsMode: port == 990 ? _FtpTlsMode.implicit : (useTls ? _FtpTlsMode.explicit : _FtpTlsMode.none));
+      case 'ftps':
+        return _ftp(host, port, timeout, tlsMode: port == 990 ? _FtpTlsMode.implicit : _FtpTlsMode.explicit);
       case 'webdav':
       case 'http':
       case 'https':
@@ -70,33 +72,56 @@ class ProtocolHandshakeProbe {
     } finally { socket?.destroy(); }
   }
 
-  static Future<ProtocolProbeResult> _ftp(String host, int port, Duration timeout, {bool tls = false}) async {
+  static Future<ProtocolProbeResult> _ftp(String host, int port, Duration timeout, {required _FtpTlsMode tlsMode}) async {
     Socket? socket;
     SecureSocket? secure;
+    StreamIterator<List<int>>? iterator;
     try {
       socket = await Socket.connect(host, port, timeout: timeout);
-      if (tls) { secure = await SecureSocket.secure(socket, host: host).timeout(timeout); socket = null; }
-      final lines = (secure ?? socket!).cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter());
-      var valid = false;
-      var count = 0;
-      await for (final line in lines.timeout(timeout)) {
-        count++;
-        if (count == 1 && line.startsWith('220 ')) {
-          valid = true;
-          break;
-        }
-        if (count == 1 && !line.startsWith('220-')) break;
-        if (count > 50) break;
-        if (line.startsWith('220 ')) {
-          valid = true;
-          break;
-        }
+      if (tlsMode == _FtpTlsMode.implicit) {
+        secure = await SecureSocket.secure(socket, host: host).timeout(timeout);
+        socket = null;
       }
-      return ProtocolProbeResult(protocol: tls ? 'ftps' : 'ftp', status: valid ? ProtocolProbeStatus.candidate : ProtocolProbeStatus.notDetected,
-        detail: valid ? (tls ? 'TLS certificate validated and FTP greeting received.' : 'FTP greeting received; explicit AUTH TLS and certificate validation are still required for FTPS.') : 'No FTP 220 greeting received.', port: port);
+      final connection = secure ?? socket!;
+      iterator = StreamIterator<List<int>>(connection);
+      final reader = _FtpReplyReader(iterator);
+      final greeting = await reader.readReply(timeout);
+      if (greeting != 220) {
+        return ProtocolProbeResult(protocol: tlsMode == _FtpTlsMode.none ? 'ftp' : 'ftps',
+          status: ProtocolProbeStatus.notDetected, detail: 'No FTP 220 greeting received.', port: port);
+      }
+
+      if (tlsMode == _FtpTlsMode.explicit) {
+        connection.write('AUTH TLS\\r\\n');
+        await connection.flush();
+        final authReply = await reader.readReply(timeout);
+        if (authReply != 234) {
+          return ProtocolProbeResult(protocol: 'ftps', status: ProtocolProbeStatus.notDetected,
+            detail: 'FTP server did not accept AUTH TLS (expected 234).', port: port);
+        }
+        // Stop reading the plaintext stream before upgrading the same socket.
+        await iterator.cancel();
+        iterator = null;
+        secure = await SecureSocket.secure(socket!, host: host).timeout(timeout);
+        socket = null;
+      }
+
+      final isTls = tlsMode != _FtpTlsMode.none;
+      return ProtocolProbeResult(protocol: isTls ? 'ftps' : 'ftp',
+        status: ProtocolProbeStatus.candidate,
+        detail: isTls
+          ? 'FTP over TLS established with certificate and hostname validation. Login and file access remain untested.'
+          : 'FTP greeting received; explicit AUTH TLS and certificate validation are still required for FTPS.',
+        port: port);
     } catch (_) {
-      return ProtocolProbeResult(protocol: tls ? 'ftps' : 'ftp', status: ProtocolProbeStatus.notDetected, detail: 'FTP greeting or TLS validation failed.', port: port);
-    } finally { secure?.destroy(); socket?.destroy(); }
+      return ProtocolProbeResult(protocol: tlsMode == _FtpTlsMode.none ? 'ftp' : 'ftps',
+        status: ProtocolProbeStatus.notDetected,
+        detail: 'FTP greeting or TLS certificate validation failed.', port: port);
+    } finally {
+      await iterator?.cancel();
+      secure?.destroy();
+      socket?.destroy();
+    }
   }
 
   static Future<ProtocolProbeResult> _http(String host, int port, Duration timeout, {bool tls = false}) async {
@@ -134,5 +159,45 @@ class ProtocolHandshakeProbe {
     } catch (_) {
       return ProtocolProbeResult(protocol: 'webdav', status: ProtocolProbeStatus.notDetected, detail: tls ? 'HTTPS response failed or certificate validation failed.' : 'HTTP response could not be verified.', port: port);
     } finally { secure?.destroy(); socket?.destroy(); }
+  }
+}
+
+
+enum _FtpTlsMode { none, explicit, implicit }
+
+/// Reads bounded FTP replies, including RFC-style multiline greetings.
+class _FtpReplyReader {
+  final StreamIterator<List<int>> _iterator;
+  final List<int> _buffer = <int>[];
+
+  _FtpReplyReader(this._iterator);
+
+  Future<String?> _readLine(Duration timeout) async {
+    while (true) {
+      final newline = _buffer.indexOf(10);
+      if (newline >= 0) {
+        final bytes = _buffer.sublist(0, newline);
+        _buffer.removeRange(0, newline + 1);
+        if (bytes.isNotEmpty && bytes.last == 13) bytes.removeLast();
+        return String.fromCharCodes(bytes);
+      }
+      if (_buffer.length > 4096) return null;
+      if (!await _iterator.moveNext().timeout(timeout)) return null;
+      _buffer.addAll(_iterator.current);
+    }
+  }
+
+  Future<int?> readReply(Duration timeout) async {
+    final first = await _readLine(timeout);
+    if (first == null || first.length < 4) return null;
+    final code = int.tryParse(first.substring(0, 3));
+    if (code == null || (first[3] != ' ' && first[3] != '-')) return null;
+    if (first[3] == ' ') return code;
+    for (var count = 0; count < 50; count++) {
+      final line = await _readLine(timeout);
+      if (line == null) return null;
+      if (line.startsWith('$code ')) return code;
+    }
+    return null;
   }
 }
