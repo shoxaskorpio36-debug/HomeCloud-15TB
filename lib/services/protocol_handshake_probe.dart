@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'smb2_negotiate_probe.dart';
 
 enum ProtocolProbeStatus { confirmed, candidate, notDetected, unsupported }
 
@@ -38,7 +39,8 @@ class ProtocolHandshakeProbe {
       case 'https':
         return _http(host, port, timeout, tls: useTls || name == 'https');
       case 'smb':
-        return ProtocolProbeResult(protocol: name, status: ProtocolProbeStatus.unsupported, detail: 'SMB2/3 negotiation probe is not implemented yet; an open port is not confirmation.', port: port);
+        final smb = await Smb2NegotiateProbe.probe(host: host, port: port, timeout: timeout);
+        return ProtocolProbeResult(protocol: name, status: smb.confirmed ? ProtocolProbeStatus.confirmed : ProtocolProbeStatus.notDetected, detail: smb.detail, port: port);
       default:
         return ProtocolProbeResult(protocol: name, status: ProtocolProbeStatus.unsupported, detail: 'Protocol probe is not available.', port: port);
     }
