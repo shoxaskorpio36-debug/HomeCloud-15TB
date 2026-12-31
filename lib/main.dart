@@ -503,7 +503,20 @@ class _HomeShellState extends State<HomeShell> {
     });
     await _saveProfiles();
   }
-  Future<void> _openDiscovery() async {\n    final profile = await Navigator.push<StorageProfile>(context, MaterialPageRoute(builder: (_) => const NetworkDiscoveryPage()));\n    if (profile != null && mounted) {\n      setState(() { profiles.add(profile); selectedProfileIndex = profiles.length - 1; });\n      await _saveProfiles();\n    }\n  }\n  Future<void> _addProfile() async {
+  Future<void> _openDiscovery() async {
+    final profile = await Navigator.push<StorageProfile>(
+      context,
+      MaterialPageRoute(builder: (_) => const NetworkDiscoveryPage()),
+    );
+    if (profile != null && mounted) {
+      setState(() {
+        profiles.add(profile);
+        selectedProfileIndex = profiles.length - 1;
+      });
+      await _saveProfiles();
+    }
+  }
+  Future<void> _addProfile() async {
     final profile = await Navigator.push<StorageProfile>(context, MaterialPageRoute(builder: (_) => const AddConnectionPage()));
     if (profile != null) {
       setState(() {
@@ -1776,6 +1789,7 @@ class SettingsPage extends StatelessWidget {
   final int selectedProfileIndex;
   final ValueChanged<int> onSelectProfile;
   final VoidCallback onAdd;
+  final VoidCallback onDiscover;
   final ValueChanged<int> onDelete;
   final ValueChanged<String> onLanguageChanged;
   final AppThemeStyle themeStyle;
@@ -1786,6 +1800,7 @@ class SettingsPage extends StatelessWidget {
     required this.selectedProfileIndex,
     required this.onSelectProfile,
     required this.onAdd,
+    required this.onDiscover,
     required this.onDelete,
     required this.onLanguageChanged,
     required this.themeStyle,
@@ -1860,7 +1875,13 @@ class SettingsPage extends StatelessWidget {
         ]),
         onTap: () => onSelectProfile(e.key),
       ))),
-      OutlinedButton.icon(onPressed: onDiscover, icon: const Icon(Icons.wifi_find), label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network'))),\n      const SizedBox(height: 8),\n      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить вручную', 'Add manually'))),
+      OutlinedButton.icon(onPressed: onDiscover, icon: const Icon(Icons.wifi_find), label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network'))),\n      const SizedBox(height: 8),\n      OutlinedButton.icon(
+        onPressed: onDiscover,
+        icon: const Icon(Icons.wifi_find),
+        label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network')),
+      ),
+      const SizedBox(height: 8),
+      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить вручную', 'Add manually'))),
       const SizedBox(height: 20),
       ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: palette.primary), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
       ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: palette.secondary), title: const Text('Home Cloud'), subtitle: Text('${themeStyle.label(language)} • ${_tr(context, 'предварительная версия', 'preview version')}')),
@@ -1869,7 +1890,8 @@ class SettingsPage extends StatelessWidget {
 }
 
 class AddConnectionPage extends StatefulWidget {
-  const AddConnectionPage({super.key});
+  final String? initialHost;
+  const AddConnectionPage({super.key, this.initialHost});
   @override
   State<AddConnectionPage> createState() => _AddConnectionPageState();
 }
