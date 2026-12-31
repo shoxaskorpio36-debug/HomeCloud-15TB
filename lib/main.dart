@@ -1875,7 +1875,7 @@ class SettingsPage extends StatelessWidget {
         ]),
         onTap: () => onSelectProfile(e.key),
       ))),
-      OutlinedButton.icon(onPressed: onDiscover, icon: const Icon(Icons.wifi_find), label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network'))),\n      const SizedBox(height: 8),\n      OutlinedButton.icon(
+      OutlinedButton.icon(
         onPressed: onDiscover,
         icon: const Icon(Icons.wifi_find),
         label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network')),
@@ -1909,7 +1909,8 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   @override
   void initState() {
     super.initState();
-    name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));\n    host.text = widget.initialHost ?? '';
+    name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));
+    host.text = widget.initialHost ?? '';
   }
   @override
   void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); hostFingerprint.dispose(); super.dispose(); }

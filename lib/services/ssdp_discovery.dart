@@ -84,18 +84,19 @@ class SsdpDiscovery {
     StreamSubscription<RawSocketEvent>? subscription;
 
     try {
-      socket = await RawDatagramSocket.bind(
+      final boundSocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         0,
         reuseAddress: true,
       ).timeout(const Duration(seconds: 3));
+      socket = boundSocket;
       const request = 'M-SEARCH * HTTP/1.1\r\n'
           'HOST: 239.255.255.250:1900\r\n'
           'MAN: "ssdp:discover"\r\n'
           'MX: 2\r\n'
           'ST: ssdp:all\r\n\r\n';
 
-      subscription = socket.listen((event) {
+      subscription = boundSocket.listen((event) {
         if (event != RawSocketEvent.read) return;
         Datagram? datagram;
         while ((datagram = socket!.receive()) != null) {
@@ -105,7 +106,7 @@ class SsdpDiscovery {
         }
       });
 
-      socket.send(
+      boundSocket.send(
         utf8.encode(request),
         InternetAddress(multicastAddress),
         multicastPort,
