@@ -57,6 +57,7 @@ class ResumableDownloadWriter {
         readRemote: readRemote,
         length: offset,
         chunkSize: chunkSize,
+        checkpoint: control?.throwIfPauseRequested,
       );
       if (!matches) {
         final reset = await partialFile.open(mode: FileMode.write);
@@ -109,11 +110,13 @@ class ResumableDownloadWriter {
     final localHash = await ResumeIntegrity.hashLocalPrefix(
       partialFile,
       remoteSize,
+      checkpoint: control?.throwIfPauseRequested,
     );
     final remoteHash = await ResumeIntegrity.hashRemotePrefix(
       readRemote,
       remoteSize,
       chunkSize: chunkSize,
+      checkpoint: control?.throwIfPauseRequested,
     );
     if (localHash != remoteHash) {
       throw StateError(
