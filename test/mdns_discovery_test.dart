@@ -17,6 +17,22 @@ void main() {
       expect(service.description, 'SMB candidate');
     });
 
+    test('suggests a protocol only for unambiguous service types', () {
+      final smb = MdnsDiscoveredService(
+        name: 'NAS', type: '_smb._tcp', host: '192.168.1.5', port: 445,
+      );
+      final ssh = MdnsDiscoveredService(
+        name: 'Server', type: '_ssh._tcp', host: '192.168.1.6', port: 22,
+      );
+      final http = MdnsDiscoveredService(
+        name: 'Web', type: '_https._tcp', host: '192.168.1.7', port: 8443,
+      );
+
+      expect(smb.suggestedProtocolName, 'smb');
+      expect(ssh.suggestedProtocolName, 'sftp');
+      expect(http.suggestedProtocolName, isNull);
+    });
+
     test('uses hostname only when no numeric address is available', () {
       final service = MdnsDiscoveredService.fromResolvedFields(
         name: 'SSH server',
