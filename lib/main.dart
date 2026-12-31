@@ -773,6 +773,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
     super.didUpdateWidget(oldWidget);
     if (_keyOf(oldWidget.profile) != _keyOf(widget.profile)) {
       currentDirectory = '';
+      searchQuery = '';
       entries = [];
       error = null;
       showingCachedListing = false;
