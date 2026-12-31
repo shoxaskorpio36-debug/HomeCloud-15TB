@@ -1272,6 +1272,64 @@ class _FileManagerPageState extends State<FileManagerPage> {
     _loadDirectory(directory: parts.join('/'));
   }
 
+  Widget _buildBreadcrumbs(BuildContext context, AppThemePalette palette) {
+    final parts = currentDirectory
+        .split('/')
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final crumbs = <Widget>[
+      TextButton(
+        onPressed: loading || currentDirectory.isEmpty
+            ? null
+            : () => _loadDirectory(directory: ''),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 32),
+        ),
+        child: Text(
+          _tr(context, 'Корень', 'Root'),
+          style: TextStyle(
+            color: parts.isEmpty ? palette.primary : palette.muted,
+            fontWeight: parts.isEmpty ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
+    ];
+    var path = '';
+    for (var index = 0; index < parts.length; index++) {
+      path = path.isEmpty ? parts[index] : '$path/${parts[index]}';
+      final target = path;
+      crumbs.add(Icon(Icons.chevron_right_rounded,
+          size: 17, color: palette.muted));
+      crumbs.add(TextButton(
+        onPressed: loading || index == parts.length - 1
+            ? null
+            : () => _loadDirectory(directory: target),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 32),
+        ),
+        child: Text(
+          parts[index],
+          style: TextStyle(
+            color: index == parts.length - 1
+                ? palette.primary
+                : palette.muted,
+            fontWeight: index == parts.length - 1
+                ? FontWeight.bold
+                : FontWeight.normal,
+          ),
+        ),
+      ));
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppThemePalette>()!;
@@ -1337,9 +1395,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
               const SizedBox(width: 5),
               Icon(Icons.folder_open_rounded, color: palette.primary, size: 18),
               const SizedBox(width: 8),
-              Expanded(child: Text(_directoryLabel(context), maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Colors.white70, fontSize: 12))),
+              Expanded(child: _buildBreadcrumbs(context, palette)),
             ]),
           ),
         ])),
