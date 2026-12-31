@@ -211,11 +211,10 @@ void main() {
       );
     });
 
-    test('WebDAV, FTP and FTPS keep unverified resume and upload disabled', () {
+    test('WebDAV and FTP allow ordinary downloads but not resume or upload', () {
       for (final protocol in [
         CloudProtocol.webdav,
         CloudProtocol.ftp,
-        CloudProtocol.ftps,
       ]) {
         final capabilities =
             CloudStorageService.capabilitiesFor(protocol);
@@ -226,6 +225,16 @@ void main() {
         expect(capabilities.maxSafeNewFileUploadBytes, isNull,
             reason: '$protocol');
       }
+    });
+
+    test('FTPS remains fully disabled until strict TLS validation is implemented', () {
+      final capabilities =
+          CloudStorageService.capabilitiesFor(CloudProtocol.ftps);
+
+      expect(capabilities.download, isFalse);
+      expect(capabilities.resumableDownload, isFalse);
+      expect(capabilities.safeNewFileUpload, isFalse);
+      expect(capabilities.maxSafeNewFileUploadBytes, isNull);
     });
 
     test('unverified protocols fail closed before starting a resumed download', () async {
