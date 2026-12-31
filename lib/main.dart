@@ -453,7 +453,7 @@ class _HomeShellState extends State<HomeShell> {
       try { profiles = (jsonDecode(raw) as List).map((e) => StorageProfile.fromJson(e)).toList(); } catch (_) {}
     }
     final savedIndex = prefs.getInt('active_storage_profile_index') ?? -1;
-    selectedProfileIndex = profiles.isEmpty ? -1 : savedIndex.clamp(0, profiles.length - 1);
+    selectedProfileIndex = profiles.isEmpty ? -1 : savedIndex.clamp(0, profiles.length - 1).toInt();
     if (mounted) setState(() {});
   }
   StorageProfile? get activeProfile =>
@@ -479,7 +479,7 @@ class _HomeShellState extends State<HomeShell> {
       } else if (selectedProfileIndex > value) {
         selectedProfileIndex--;
       } else if (selectedProfileIndex == value) {
-        selectedProfileIndex = value.clamp(0, profiles.length - 1);
+        selectedProfileIndex = value.clamp(0, profiles.length - 1).toInt();
       }
     });
     await _saveProfiles();
