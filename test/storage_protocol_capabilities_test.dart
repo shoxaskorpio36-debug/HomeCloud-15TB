@@ -5,6 +5,36 @@ import 'package:homecloud15tb/cloud_storage_service.dart';
 
 void main() {
   group('CloudStorageService protocol capabilities', () {
+    test('new SFTP host key rejection exposes its SHA256 fingerprint', () {
+      expect(
+        CloudStorageService.sftpHostKeyRejectionMessage(
+          observedFingerprint: 'SHA256:abc123=',
+          expectedFingerprint: '',
+        ),
+        contains('SHA256:abc123='),
+      );
+    });
+
+    test('SFTP host key mismatch reports expected and observed fingerprints', () {
+      final message = CloudStorageService.sftpHostKeyRejectionMessage(
+        observedFingerprint: 'SHA256:observed=',
+        expectedFingerprint: 'SHA256:expected=',
+      );
+
+      expect(message, contains('SHA256:expected='));
+      expect(message, contains('SHA256:observed='));
+    });
+
+    test('ordinary SFTP connection errors are not mislabeled as host key errors', () {
+      expect(
+        CloudStorageService.sftpHostKeyRejectionMessage(
+          observedFingerprint: null,
+          expectedFingerprint: '',
+        ),
+        isNull,
+      );
+    });
+
     test('SMB exposes only the currently implemented safe upload boundary', () {
       final capabilities =
           CloudStorageService.capabilitiesFor(CloudProtocol.smb);
