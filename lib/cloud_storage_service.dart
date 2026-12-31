@@ -85,6 +85,41 @@ class CloudStorageService {
     }
   }
 
+  /// dartssh2 supplies an OpenSSH-style SHA256 fingerprint as UTF-8 bytes.
+  /// ftpconnect wraps handshake failures, so translate a rejected host key here
+  /// to preserve the observed fingerprint for the first-time trust workflow.
+  static String? sftpHostKeyRejectionMessage({
+    required String? observedFingerprint,
+    required String expectedFingerprint,
+  }) {
+    final observed = observedFingerprint?.trim();
+    if (observed == null || observed.isEmpty) return null;
+    final expected = expectedFingerprint.trim();
+    if (expected.isEmpty) {
+      return 'Новый ключ SFTP-сервера. SHA256 fingerprint: $observed. '
+          'Сверьте его по независимому доверенному каналу. Соединение заблокировано.';
+    }
+    return 'Ключ SFTP-сервера не совпадает. Ожидался: $expected; '
+        'получен: $observed. Соединение заблокировано.';
+  }
+
+  Future<bool> _connectSftp(
+    SFTPConnect client,
+    String? Function() observedFingerprint,
+    String expectedFingerprint,
+  ) async {
+    try {
+      return await client.connect().timeout(const Duration(seconds: 20));
+    } catch (_) {
+      final message = sftpHostKeyRejectionMessage(
+        observedFingerprint: observedFingerprint(),
+        expectedFingerprint: expectedFingerprint,
+      );
+      if (message != null) throw StateError(message);
+      rethrow;
+    }
+  }
+
   /// Downloads one remote file to a new local file.
   /// The destination is created exclusively; existing local files are never overwritten.
   Future<File> downloadFile(
@@ -182,7 +217,7 @@ class CloudStorageService {
             },
           );
           try {
-            final connected = await client.connect().timeout(const Duration(seconds: 20));
+            final connected = await _connectSftp(client, () => observedFingerprint, c.expectedHostFingerprint);
             if (!connected) {
               if (observedFingerprint != null) {
                 if (c.expectedHostFingerprint.trim().isEmpty) {
@@ -505,9 +540,7 @@ class CloudStorageService {
           },
         );
         try {
-          final connected = await client.connect().timeout(
-            const Duration(seconds: 20),
-          );
+          final connected = await _connectSftp(client, () => observedFingerprint, c.expectedHostFingerprint);
           if (!connected) {
             if (observedFingerprint != null) {
               if (c.expectedHostFingerprint.trim().isEmpty) {
@@ -642,7 +675,7 @@ class CloudStorageService {
           },
         );
         try {
-          final connected = await client.connect().timeout(const Duration(seconds: 20));
+          final connected = await _connectSftp(client, () => observedFingerprint, c.expectedHostFingerprint);
           if (!connected) {
             if (observedFingerprint != null) {
               final expected = c.expectedHostFingerprint.trim();
