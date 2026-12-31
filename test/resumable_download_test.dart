@@ -190,6 +190,39 @@ void main() {
       expect(await partial.length(), remote.length);
     });
 
+    test('rejects a same-size source mutation after the final downloaded chunk', () async {
+      final remote = List<int>.generate(23, (i) => i + 11);
+      final original = List<int>.of(remote);
+      var changedAfterDownload = false;
+
+      await expectLater(
+        ResumableDownloadWriter.download(
+          partialFile: partial,
+          remoteSize: remote.length,
+          chunkSize: 8,
+          readRemote: ({required int offset, required int length}) async {
+            final end = offset + length < remote.length
+                ? offset + length
+                : remote.length;
+            return remote.sublist(offset, end);
+          },
+          onProgress: (received, total) {
+            if (received == total && !changedAfterDownload) {
+              changedAfterDownload = true;
+              for (var i = 0; i < remote.length; i++) {
+                remote[i] = (remote[i] + 1) % 256;
+              }
+            }
+          },
+        ),
+        throwsStateError,
+      );
+
+      expect(changedAfterDownload, isTrue);
+      expect(await partial.readAsBytes(), original);
+      expect(await partial.length(), remote.length);
+    });
+
     test('rejects oversized remote reads', () async {
       await expectLater(
         ResumableDownloadWriter.download(
