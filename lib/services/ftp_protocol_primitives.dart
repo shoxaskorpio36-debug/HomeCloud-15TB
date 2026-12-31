@@ -75,6 +75,10 @@ class FtpPassiveEndpoint {
     String reply, {
     required String controlHost,
   }) {
+    final parsedReply = FtpReply.parse([reply]);
+    if (parsedReply.code != 229) {
+      throw const FormatException('Unexpected FTP EPSV reply code.');
+    }
     final match = RegExp(r'\((.)(?:\1){2}([0-9]{1,5})\1\)').firstMatch(reply);
     if (match == null) {
       throw const FormatException('Malformed FTP EPSV response.');
@@ -84,13 +88,17 @@ class FtpPassiveEndpoint {
     if (controlHost.trim().isEmpty) {
       throw const FormatException('Missing FTP control host.');
     }
-    return FtpPassiveEndpoint(host: controlHost, port: port);
+    return FtpPassiveEndpoint(host: controlHost.trim(), port: port);
   }
 
   static FtpPassiveEndpoint parsePasv(
     String reply, {
     required String controlHost,
   }) {
+    final parsedReply = FtpReply.parse([reply]);
+    if (parsedReply.code != 227) {
+      throw const FormatException('Unexpected FTP PASV reply code.');
+    }
     final match = RegExp(
       r'\(([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})\)',
     ).firstMatch(reply);
@@ -108,7 +116,7 @@ class FtpPassiveEndpoint {
     _validatePort(port);
     // Intentionally ignore values[0..3]. A malicious or misconfigured server
     // must not redirect the client to a different host.
-    return FtpPassiveEndpoint(host: controlHost, port: port);
+    return FtpPassiveEndpoint(host: controlHost.trim(), port: port);
   }
 
   static void _validatePort(int port) {

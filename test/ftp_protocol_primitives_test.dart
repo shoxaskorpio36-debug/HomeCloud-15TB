@@ -61,6 +61,16 @@ void main() {
       expect(endpoint.port, 6446);
     });
 
+    test('rejects EPSV payload with an unexpected reply code', () {
+      expect(
+        () => FtpPassiveEndpoint.parseEpsv(
+          '227 Entering Extended Passive Mode (|||2121|)',
+          controlHost: 'nas.local',
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('parses EPSV with alternate delimiter', () {
       final endpoint = FtpPassiveEndpoint.parseEpsv(
         '229 Entering Extended Passive Mode (!!!2121!)',
@@ -76,6 +86,16 @@ void main() {
       );
       expect(endpoint.host, 'nas.example.test');
       expect(endpoint.port, 50000);
+    });
+
+    test('rejects PASV payload with an unexpected reply code', () {
+      expect(
+        () => FtpPassiveEndpoint.parsePasv(
+          '229 Entering Passive Mode (10,0,0,1,8,73)',
+          controlHost: 'nas.local',
+        ),
+        throwsFormatException,
+      );
     });
 
     test('rejects invalid PASV octets and zero port', () {
