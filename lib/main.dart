@@ -427,6 +427,26 @@ class StorageProfile {
   );
 }
 
+class StorageProfileSelection {
+  static int restoreIndex({required int savedIndex, required int profileCount}) {
+    if (profileCount <= 0) return -1;
+    return savedIndex.clamp(0, profileCount - 1).toInt();
+  }
+
+  static int afterDeletion({
+    required int selectedIndex,
+    required int deletedIndex,
+    required int remainingCount,
+  }) {
+    if (remainingCount <= 0) return -1;
+    if (selectedIndex > deletedIndex) return selectedIndex - 1;
+    if (selectedIndex == deletedIndex) {
+      return deletedIndex.clamp(0, remainingCount - 1).toInt();
+    }
+    return selectedIndex.clamp(0, remainingCount - 1).toInt();
+  }
+}
+
 class HomeShell extends StatefulWidget {
   final ValueChanged<String> onLanguageChanged;
   final AppThemeStyle themeStyle;
@@ -453,7 +473,7 @@ class _HomeShellState extends State<HomeShell> {
       try { profiles = (jsonDecode(raw) as List).map((e) => StorageProfile.fromJson(e)).toList(); } catch (_) {}
     }
     final savedIndex = prefs.getInt('active_storage_profile_index') ?? -1;
-    selectedProfileIndex = profiles.isEmpty ? -1 : savedIndex.clamp(0, profiles.length - 1).toInt();
+    selectedProfileIndex = StorageProfileSelection.restoreIndex(savedIndex: savedIndex, profileCount: profiles.length);
     if (mounted) setState(() {});
   }
   StorageProfile? get activeProfile =>
@@ -474,13 +494,11 @@ class _HomeShellState extends State<HomeShell> {
     if (value < 0 || value >= profiles.length) return;
     setState(() {
       profiles.removeAt(value);
-      if (profiles.isEmpty) {
-        selectedProfileIndex = -1;
-      } else if (selectedProfileIndex > value) {
-        selectedProfileIndex--;
-      } else if (selectedProfileIndex == value) {
-        selectedProfileIndex = value.clamp(0, profiles.length - 1).toInt();
-      }
+      selectedProfileIndex = StorageProfileSelection.afterDeletion(
+        selectedIndex: selectedProfileIndex,
+        deletedIndex: value,
+        remainingCount: profiles.length,
+      );
     });
     await _saveProfiles();
   }
