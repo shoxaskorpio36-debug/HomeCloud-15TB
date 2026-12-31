@@ -116,8 +116,7 @@ class FtpReplyStreamDecoder {
 
         if (_currentLines.length == 1) {
           if (line.length < 4 ||
-              !RegExp(r'^[0-9]{3}
-              (line[3] != ' ' && line[3] != '-')) {
+              !RegExp(r'^[0-9]{3} {
             _resetCurrent();
             throw const FormatException('Malformed FTP reply status line.');
           }
@@ -220,7 +219,7 @@ class FtpPassiveEndpoint {
   }
 }
 ).hasMatch(line.substring(0, 3)) ||
-              (line[3] != ' ' && line[3] != '-')) {
+              (line[3] != ' ' && line[3] != '-') {
             _resetCurrent();
             throw const FormatException('Malformed FTP reply status line.');
           }
