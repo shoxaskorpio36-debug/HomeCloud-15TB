@@ -21,6 +21,7 @@ import 'services/backup_manifest_store.dart';
 import 'services/transfer_dispatcher.dart';
 import 'services/transfer_control.dart';
 import 'services/disposable_cache.dart';
+import 'services/ssdp_discovery.dart';
 import 'theme/app_theme.dart';
 
 const _bg = Color(0xFF030912);
@@ -502,7 +503,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     await _saveProfiles();
   }
-  Future<void> _addProfile() async {
+  Future<void> _openDiscovery() async {\n    final profile = await Navigator.push<StorageProfile>(context, MaterialPageRoute(builder: (_) => const NetworkDiscoveryPage()));\n    if (profile != null && mounted) {\n      setState(() { profiles.add(profile); selectedProfileIndex = profiles.length - 1; });\n      await _saveProfiles();\n    }\n  }\n  Future<void> _addProfile() async {
     final profile = await Navigator.push<StorageProfile>(context, MaterialPageRoute(builder: (_) => const AddConnectionPage()));
     if (profile != null) {
       setState(() {
@@ -552,6 +553,7 @@ class _HomeShellState extends State<HomeShell> {
         selectedProfileIndex: selectedProfileIndex,
         onSelectProfile: _selectProfile,
         onAdd: _addProfile,
+        onDiscover: _openDiscovery,
         onDelete: _deleteProfile,
         onLanguageChanged: widget.onLanguageChanged,
         themeStyle: widget.themeStyle,
@@ -1678,6 +1680,97 @@ class _FileActionCard extends StatelessWidget {
   );
 }
 
+class NetworkDiscoveryPage extends StatefulWidget {
+  const NetworkDiscoveryPage({super.key});
+
+  @override
+  State<NetworkDiscoveryPage> createState() => _NetworkDiscoveryPageState();
+}
+
+class _NetworkDiscoveryPageState extends State<NetworkDiscoveryPage> {
+  bool scanning = false;
+  String? error;
+  List<SsdpDiscoveredDevice> devices = const [];
+
+  Future<void> _scan() async {
+    if (scanning) return;
+    setState(() { scanning = true; error = null; devices = const []; });
+    try {
+      final found = await SsdpDiscovery().discover();
+      if (mounted) setState(() => devices = found);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => scanning = false);
+    }
+  }
+
+  Future<void> _add(SsdpDiscoveredDevice device) async {
+    final profile = await Navigator.push<StorageProfile>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddConnectionPage(initialHost: device.host),
+      ),
+    );
+    if (profile != null && mounted) Navigator.pop(context, profile);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).extension<AppThemePalette>()!;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_tr(context, 'Поиск устройств', 'Device discovery')),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            _tr(
+              context,
+              'Найдем совместимые UPnP-устройства в вашей локальной сети. Найденный адрес можно использовать для настройки подключения.',
+              'Find compatible UPnP devices on your local network. Use a discovered address to configure a connection.',
+            ),
+            style: TextStyle(color: palette.muted, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: scanning ? null : _scan,
+            icon: scanning
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.wifi_find),
+            label: Text(scanning
+                ? _tr(context, 'Поиск…', 'Searching…')
+                : _tr(context, 'Сканировать локальную сеть', 'Scan local network')),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 12),
+            Text(error!, style: const TextStyle(color: Colors.orangeAccent)),
+          ],
+          if (!scanning && devices.isEmpty && error == null) ...[
+            const SizedBox(height: 18),
+            Text(
+              _tr(context, 'Нажмите «Сканировать». Поиск обнаруживает UPnP/SSDP-устройства; отсутствие результата не означает, что NAS или компьютер недоступен.', 'Tap Scan. This search detects UPnP/SSDP devices; no result does not mean a NAS or computer is unavailable.'),
+              style: TextStyle(color: palette.muted),
+            ),
+          ],
+          const SizedBox(height: 12),
+          ...devices.map((device) => Card(
+            color: palette.surface,
+            child: ListTile(
+              leading: Icon(Icons.devices_other, color: palette.primary),
+              title: Text(device.displayName),
+              subtitle: Text('${device.host} • ${device.serviceType ?? 'UPnP'}'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () => _add(device),
+            ),
+          )),
+        ],
+      ),
+    );
+  }
+}
+
 class SettingsPage extends StatelessWidget {
   final List<StorageProfile> profiles;
   final int selectedProfileIndex;
@@ -1767,7 +1860,7 @@ class SettingsPage extends StatelessWidget {
         ]),
         onTap: () => onSelectProfile(e.key),
       ))),
-      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить подключение', 'Add connection'))),
+      OutlinedButton.icon(onPressed: onDiscover, icon: const Icon(Icons.wifi_find), label: Text(_tr(context, 'Найти устройства в сети', 'Discover devices on network'))),\n      const SizedBox(height: 8),\n      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(_tr(context, 'Добавить вручную', 'Add manually'))),
       const SizedBox(height: 20),
       ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.shield_outlined, color: palette.primary), title: Text(_tr(context, 'Безопасность', 'Security')), subtitle: Text(_tr(context, 'Пароли хранятся в защищённом хранилище Android.', 'Passwords are stored in Android secure storage.'))),
       ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline, color: palette.secondary), title: const Text('Home Cloud'), subtitle: Text('${themeStyle.label(language)} • ${_tr(context, 'предварительная версия', 'preview version')}')),
@@ -1783,7 +1876,7 @@ class AddConnectionPage extends StatefulWidget {
 class _AddConnectionPageState extends State<AddConnectionPage> {
   final formKey = GlobalKey<FormState>();
   late final TextEditingController name;
-  final host = TextEditingController(text: '192.168.31.1');
+  final host = TextEditingController();
   final port = TextEditingController(text: '445');
   final share = TextEditingController();
   final username = TextEditingController();
@@ -1794,7 +1887,7 @@ class _AddConnectionPageState extends State<AddConnectionPage> {
   @override
   void initState() {
     super.initState();
-    name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));
+    name = TextEditingController(text: _tr(context, 'Домашний диск', 'Home drive'));\n    host.text = widget.initialHost ?? '';
   }
   @override
   void dispose() { name.dispose(); host.dispose(); port.dispose(); share.dispose(); username.dispose(); password.dispose(); hostFingerprint.dispose(); super.dispose(); }
