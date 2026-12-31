@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// A Windows WS-Discovery endpoint (also used by some network appliances).
 /// The advertised XAddr is only a candidate address; it is never treated as
@@ -97,17 +98,20 @@ class WsDiscovery {
       ).timeout(const Duration(seconds: 3));
       socket = bound;
 
-      const probe = '''<?xml version="1.0" encoding="UTF-8"?>
+      final random = Random.secure();
+      final id = List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+      final messageId = 'urn:uuid:${id.substring(0, 8)}-${id.substring(8, 12)}-4${id.substring(13, 16)}-${(8 + random.nextInt(4)).toRadixString(16)}${id.substring(17, 20)}-${id.substring(20, 32)}';
+      final probe = '''<?xml version="1.0" encoding="UTF-8"?>
 <e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope"
  xmlns:w="http://schemas.xmlsoap.org/ws/2004/08/addressing"
  xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery"
- xmlns:dn="http://www.onvif.org/ver10/network/wsdl">
+ >
  <e:Header>
-  <w:MessageID>urn:uuid:home-cloud-discovery</w:MessageID>
+  <w:MessageID>$messageId</w:MessageID>
   <w:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
   <w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
  </e:Header>
- <e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body>
+ <e:Body><d:Probe/></e:Body>
 </e:Envelope>''';
 
       subscription = bound.listen((event) {
