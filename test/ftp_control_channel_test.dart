@@ -27,8 +27,8 @@ void main() {
       final reader = StreamIterator<List<int>>(remote);
       final quitting = channel.quit();
       expect(await reader.moveNext(), isTrue);
-      expect(utf8.decode(reader.current), 'QUIT\\r\\n');
-      remote.add(utf8.encode('221 Goodbye\\r\\n'));
+      expect(utf8.decode(reader.current), 'QUIT\r\n');
+      remote.add(utf8.encode('221 Goodbye\r\n'));
       await remote.flush();
       await quitting;
       await expectLater(channel.sendCommand('NOOP'), throwsStateError);
@@ -40,7 +40,7 @@ void main() {
     test('QUIT rejects unexpected reply but still closes the channel', () async {
       final (server, channel, remote) = await _pair();
       final quitting = channel.quit();
-      remote.add(utf8.encode('500 QUIT unavailable\\r\\n'));
+      remote.add(utf8.encode('500 QUIT unavailable\r\n'));
       await remote.flush();
       await expectLater(quitting, throwsFormatException);
       await expectLater(channel.sendCommand('NOOP'), throwsStateError);
