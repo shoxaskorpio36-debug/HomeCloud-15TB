@@ -108,7 +108,7 @@ void main() {
 
     controlServer.listen((controlSocket) async {
       try {
-        controlSocket.write('220 HomeCloud test FTP ready\\r\\n');
+        controlSocket.write('220 HomeCloud test FTP ready\r\n');
         await controlSocket.flush();
 
         await for (final command in utf8.decoder
@@ -116,17 +116,17 @@ void main() {
             .transform(const LineSplitter())) {
           commands.add(command);
           if (command.startsWith('USER ')) {
-            controlSocket.write('331 Password required\\r\\n');
+            controlSocket.write('331 Password required\r\n');
           } else if (command.startsWith('PASS ')) {
-            controlSocket.write('230 Login successful\\r\\n');
+            controlSocket.write('230 Login successful\r\n');
           } else if (command == 'EPSV') {
             transferCount++;
             passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
             controlSocket.write(
-              '229 Entering Extended Passive Mode (|||${passiveServer!.port}|)\\r\\n',
+              '229 Entering Extended Passive Mode (|||${passiveServer!.port}|)\r\n',
             );
           } else if (command == 'STOU /share/inbox') {
-            controlSocket.write('150 FILE: /share/inbox/generated.bin\\r\\n');
+            controlSocket.write('150 FILE: /share/inbox/generated.bin\r\n');
             await controlSocket.flush();
             final dataSocket = await passiveServer!.first.timeout(
               const Duration(seconds: 5),
@@ -137,9 +137,9 @@ void main() {
             }
             expect(received, payload);
             await passiveServer!.close();
-            controlSocket.write('226 Transfer complete\\r\\n');
+            controlSocket.write('226 Transfer complete\r\n');
           } else if (command == 'RETR /share/inbox/generated.bin') {
-            controlSocket.write('150 Opening data connection\\r\\n');
+            controlSocket.write('150 Opening data connection\r\n');
             await controlSocket.flush();
             final dataSocket = await passiveServer!.first.timeout(
               const Duration(seconds: 5),
@@ -148,13 +148,13 @@ void main() {
             await dataSocket.flush();
             await dataSocket.close();
             await passiveServer!.close();
-            controlSocket.write('226 Transfer complete\\r\\n');
+            controlSocket.write('226 Transfer complete\r\n');
           } else if (command == 'QUIT') {
-            controlSocket.write('221 Goodbye\\r\\n');
+            controlSocket.write('221 Goodbye\r\n');
             await controlSocket.flush();
             break;
           } else {
-            controlSocket.write('502 Command not implemented\\r\\n');
+            controlSocket.write('502 Command not implemented\r\n');
           }
           await controlSocket.flush();
         }
