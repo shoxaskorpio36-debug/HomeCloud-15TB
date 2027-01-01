@@ -49,9 +49,9 @@ void main() {
       dataPeer.add([1, 2, 3, 4]);
       await dataPeer.flush();
       await dataPeer.close();
-      expect(await future, 4);
-      peer.add(utf8.encode('226 Transfer complete\r\n'));
+      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
       await peer.flush();
+      expect(await future, 4);
       // Completion reply is consumed before the transfer future resolves.
       expect(await file.readAsBytes(), [1, 2, 3, 4]);
       await file.delete();
