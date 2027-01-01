@@ -48,6 +48,42 @@ void main() {
       await server.close();
     });
 
+    test('writes commands with exact CRLF framing', () async {
+      final (server, channel, remote) = await _pair();
+      final reader = StreamIterator<List<int>>(remote);
+      await channel.sendCommand('NOOP');
+      expect(await reader.moveNext(), isTrue);
+      expect(utf8.decode(reader.current), 'NOOP\\r\\n');
+      await reader.cancel();
+      await channel.close();
+      remote.destroy();
+      await server.close();
+    });
+
+    test('serializes concurrent command and reply transactions', () async {
+      final (server, channel, remote) = await _pair();
+      final reader = StreamIterator<List<int>>(remote);
+      final first = channel.sendCommandAndReadReply('NOOP');
+      final second = channel.sendCommandAndReadReply('SYST');
+
+      expect(await reader.moveNext(), isTrue);
+      expect(utf8.decode(reader.current), 'NOOP\\r\\n');
+      remote.add(utf8.encode('200 First complete\\r\\n'));
+      await remote.flush();
+      expect((await first).code, 200);
+
+      expect(await reader.moveNext(), isTrue);
+      expect(utf8.decode(reader.current), 'SYST\\r\\n');
+      remote.add(utf8.encode('215 UNIX Type: L8\\r\\n'));
+      await remote.flush();
+      expect((await second).code, 215);
+
+      await reader.cancel();
+      await channel.close();
+      remote.destroy();
+      await server.close();
+    });
+
     test('rejects command injection', () async {
       final (server, channel, remote) = await _pair();
       await expectLater(

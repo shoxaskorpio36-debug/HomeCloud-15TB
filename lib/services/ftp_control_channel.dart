@@ -19,6 +19,7 @@ class FtpControlChannel {
   final FtpControlLineBuffer _buffer = FtpControlLineBuffer();
   final List<String> _pendingLines = <String>[];
   bool _closed = false;
+  Future<void> _transactionTail = Future<void>.value();
 
   static Future<FtpControlChannel> connect(
     String host,
@@ -79,6 +80,31 @@ class FtpControlChannel {
       await _chunks.cancel();
       rethrow;
     }
+  }
+
+  /// Sends a command and reads its reply as one serialized transaction.
+  ///
+  /// Concurrent calls are queued so replies cannot be consumed by the wrong
+  /// caller. Consume the server's initial 220 greeting with [readReply] before
+  /// issuing the first command. Do not mix this method with direct
+  /// [sendCommand]/[readReply] calls on the same connection.
+  Future<FtpReply> sendCommandAndReadReply(
+    String command, {
+    Duration timeout = const Duration(seconds: 30),
+  }) {
+    final previous = _transactionTail;
+    final release = Completer<void>();
+    _transactionTail = release.future;
+
+    return () async {
+      await previous;
+      try {
+        await sendCommand(command);
+        return await readReply(timeout: timeout);
+      } finally {
+        release.complete();
+      }
+    }();
   }
 
   Future<String> _nextLine(Duration timeout) async {
