@@ -103,83 +103,7 @@ class FtpTransferSession {
     int maxBytes = 1 << 40,
   }) => control.withTransaction(() async {
     final requestedDirectory = directory.trim().replaceAll('\\', '/')
-        .replaceAll(RegExp(r'/+
-    String remotePath,
-    Stream<List<int>> source, {
-    int maxBytes = 1 << 40,
-  }) => _transfer(
-    command: 'STOR',
-    path: remotePath,
-    maxBytes: maxBytes,
-    runData: (data) => data.pipeFrom(
-      source,
-      maxBytes: maxBytes,
-      idleTimeout: idleTimeout,
-    ),
-  );
-
-  Future<int> _transfer({
-    required String command,
-    required String path,
-    required int maxBytes,
-    required Future<int> Function(FtpDataChannel data) runData,
-  }) => control.withTransaction(() async {
-    if (controlHost.trim().isEmpty || path.isEmpty ||
-        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
-        maxBytes < 0 || replyTimeout <= Duration.zero ||
-        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
-      throw ArgumentError('Invalid FTP transfer parameters.');
-    }
-
-    FtpDataChannel? data;
-    try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
-
-      await control.sendCommand('$command $path');
-      final preliminary = await control.readReply(timeout: replyTimeout);
-      if (preliminary.code != 125 && preliminary.code != 150) {
-        throw FormatException(
-          'FTP $command was not accepted (received ${preliminary.code}).',
-        );
-      }
-
-      final transferred = await runData(data);
-      await data.close();
-      data = null;
-      final completion = await control.readReply(timeout: replyTimeout);
-      if (completion.code != 226 && completion.code != 250) {
-        throw FormatException(
-          'FTP transfer did not complete successfully (received ${completion.code}).',
-        );
-      }
-      return transferred;
-    } catch (_) {
-      data?.destroy();
-      // After a transfer starts, a missing/failed completion reply makes the
-      // control stream ambiguous. Close rather than risk reusing it unsafely.
-      await control.close();
-      rethrow;
-    }
-  });
-
-  Future<FtpReply> _commandReply(String command) async {
-    await control.sendCommand(command);
-    return control.readReply(timeout: replyTimeout);
-  }
-}
-), '');
+        .replaceAll(RegExp(r'/+$'), '');
     if (controlHost.trim().isEmpty || maxBytes < 0 ||
         replyTimeout <= Duration.zero || dataConnectTimeout <= Duration.zero ||
         idleTimeout <= Duration.zero ||
@@ -191,7 +115,7 @@ class FtpTransferSession {
     try {
       final epsv = await _commandReply('EPSV');
       if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
+        throw FormatException('FTP EPSV was not accepted (received \${epsv.code}).');
       }
       final endpoint = FtpPassiveEndpoint.parseEpsv(
         epsv.lines.single,
@@ -210,7 +134,7 @@ class FtpTransferSession {
       final preliminary = await control.readReply(timeout: replyTimeout);
       if (preliminary.code != 125 && preliminary.code != 150) {
         throw FormatException(
-          'FTP STOU was not accepted (received ${preliminary.code}).',
+          'FTP STOU was not accepted (received \${preliminary.code}).',
         );
       }
 
@@ -228,7 +152,7 @@ class FtpTransferSession {
       final completion = await control.readReply(timeout: replyTimeout);
       if (completion.code != 226 && completion.code != 250) {
         throw FormatException(
-          'FTP unique upload did not complete successfully (received ${completion.code}).',
+          'FTP unique upload did not complete successfully (received \${completion.code}).',
         );
       }
       return FtpUniqueUploadResult(remotePath: uniquePath, bytes: transferred);
@@ -244,83 +168,7 @@ class FtpTransferSession {
     String requestedDirectory,
   ) {
     final matches = reply.lines
-        .map((line) => RegExp(r'\\bFILE:\\s*(.+)
-    String remotePath,
-    Stream<List<int>> source, {
-    int maxBytes = 1 << 40,
-  }) => _transfer(
-    command: 'STOR',
-    path: remotePath,
-    maxBytes: maxBytes,
-    runData: (data) => data.pipeFrom(
-      source,
-      maxBytes: maxBytes,
-      idleTimeout: idleTimeout,
-    ),
-  );
-
-  Future<int> _transfer({
-    required String command,
-    required String path,
-    required int maxBytes,
-    required Future<int> Function(FtpDataChannel data) runData,
-  }) => control.withTransaction(() async {
-    if (controlHost.trim().isEmpty || path.isEmpty ||
-        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
-        maxBytes < 0 || replyTimeout <= Duration.zero ||
-        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
-      throw ArgumentError('Invalid FTP transfer parameters.');
-    }
-
-    FtpDataChannel? data;
-    try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
-
-      await control.sendCommand('$command $path');
-      final preliminary = await control.readReply(timeout: replyTimeout);
-      if (preliminary.code != 125 && preliminary.code != 150) {
-        throw FormatException(
-          'FTP $command was not accepted (received ${preliminary.code}).',
-        );
-      }
-
-      final transferred = await runData(data);
-      await data.close();
-      data = null;
-      final completion = await control.readReply(timeout: replyTimeout);
-      if (completion.code != 226 && completion.code != 250) {
-        throw FormatException(
-          'FTP transfer did not complete successfully (received ${completion.code}).',
-        );
-      }
-      return transferred;
-    } catch (_) {
-      data?.destroy();
-      // After a transfer starts, a missing/failed completion reply makes the
-      // control stream ambiguous. Close rather than risk reusing it unsafely.
-      await control.close();
-      rethrow;
-    }
-  });
-
-  Future<FtpReply> _commandReply(String command) async {
-    await control.sendCommand(command);
-    return control.readReply(timeout: replyTimeout);
-  }
-}
-, caseSensitive: false)
+        .map((line) => RegExp(r'\bFILE:\s*(.+)$', caseSensitive: false)
             .firstMatch(line))
         .whereType<RegExpMatch>()
         .toList();
@@ -341,160 +189,8 @@ class FtpTransferSession {
       throw const FormatException('FTP server returned an invalid STOU filename.');
     }
     if (slash >= 0) {
-      final parent = normalized.substring(0, slash).replaceAll(RegExp(r'/+
-    String remotePath,
-    Stream<List<int>> source, {
-    int maxBytes = 1 << 40,
-  }) => _transfer(
-    command: 'STOR',
-    path: remotePath,
-    maxBytes: maxBytes,
-    runData: (data) => data.pipeFrom(
-      source,
-      maxBytes: maxBytes,
-      idleTimeout: idleTimeout,
-    ),
-  );
-
-  Future<int> _transfer({
-    required String command,
-    required String path,
-    required int maxBytes,
-    required Future<int> Function(FtpDataChannel data) runData,
-  }) => control.withTransaction(() async {
-    if (controlHost.trim().isEmpty || path.isEmpty ||
-        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
-        maxBytes < 0 || replyTimeout <= Duration.zero ||
-        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
-      throw ArgumentError('Invalid FTP transfer parameters.');
-    }
-
-    FtpDataChannel? data;
-    try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
-
-      await control.sendCommand('$command $path');
-      final preliminary = await control.readReply(timeout: replyTimeout);
-      if (preliminary.code != 125 && preliminary.code != 150) {
-        throw FormatException(
-          'FTP $command was not accepted (received ${preliminary.code}).',
-        );
-      }
-
-      final transferred = await runData(data);
-      await data.close();
-      data = null;
-      final completion = await control.readReply(timeout: replyTimeout);
-      if (completion.code != 226 && completion.code != 250) {
-        throw FormatException(
-          'FTP transfer did not complete successfully (received ${completion.code}).',
-        );
-      }
-      return transferred;
-    } catch (_) {
-      data?.destroy();
-      // After a transfer starts, a missing/failed completion reply makes the
-      // control stream ambiguous. Close rather than risk reusing it unsafely.
-      await control.close();
-      rethrow;
-    }
-  });
-
-  Future<FtpReply> _commandReply(String command) async {
-    await control.sendCommand(command);
-    return control.readReply(timeout: replyTimeout);
-  }
-}
-), '');
-      final expected = requestedDirectory.replaceAll(RegExp(r'/+
-    String remotePath,
-    Stream<List<int>> source, {
-    int maxBytes = 1 << 40,
-  }) => _transfer(
-    command: 'STOR',
-    path: remotePath,
-    maxBytes: maxBytes,
-    runData: (data) => data.pipeFrom(
-      source,
-      maxBytes: maxBytes,
-      idleTimeout: idleTimeout,
-    ),
-  );
-
-  Future<int> _transfer({
-    required String command,
-    required String path,
-    required int maxBytes,
-    required Future<int> Function(FtpDataChannel data) runData,
-  }) => control.withTransaction(() async {
-    if (controlHost.trim().isEmpty || path.isEmpty ||
-        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
-        maxBytes < 0 || replyTimeout <= Duration.zero ||
-        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
-      throw ArgumentError('Invalid FTP transfer parameters.');
-    }
-
-    FtpDataChannel? data;
-    try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
-
-      await control.sendCommand('$command $path');
-      final preliminary = await control.readReply(timeout: replyTimeout);
-      if (preliminary.code != 125 && preliminary.code != 150) {
-        throw FormatException(
-          'FTP $command was not accepted (received ${preliminary.code}).',
-        );
-      }
-
-      final transferred = await runData(data);
-      await data.close();
-      data = null;
-      final completion = await control.readReply(timeout: replyTimeout);
-      if (completion.code != 226 && completion.code != 250) {
-        throw FormatException(
-          'FTP transfer did not complete successfully (received ${completion.code}).',
-        );
-      }
-      return transferred;
-    } catch (_) {
-      data?.destroy();
-      // After a transfer starts, a missing/failed completion reply makes the
-      // control stream ambiguous. Close rather than risk reusing it unsafely.
-      await control.close();
-      rethrow;
-    }
-  });
-
-  Future<FtpReply> _commandReply(String command) async {
-    await control.sendCommand(command);
-    return control.readReply(timeout: replyTimeout);
-  }
-}
-), '');
+      final parent = normalized.substring(0, slash).replaceAll(RegExp(r'/+$'), '');
+      final expected = requestedDirectory.replaceAll(RegExp(r'/+$'), '');
       if (parent != expected) {
         throw const FormatException(
           'FTP server returned a unique filename outside the requested directory.',
