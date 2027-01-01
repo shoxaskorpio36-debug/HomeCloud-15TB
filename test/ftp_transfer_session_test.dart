@@ -286,7 +286,7 @@ void main() {
       );
 
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||\u0024{passive.port}|)\r\n'));
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
       await peer.flush();
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'STOU /uploads');
