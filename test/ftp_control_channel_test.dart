@@ -53,7 +53,7 @@ void main() {
       final reader = StreamIterator<List<int>>(remote);
       await channel.sendCommand('NOOP');
       expect(await reader.moveNext(), isTrue);
-      expect(utf8.decode(reader.current), 'NOOP\\r\\n');
+      expect(utf8.decode(reader.current), 'NOOP\r\n');
       await reader.cancel();
       await channel.close();
       remote.destroy();
@@ -67,14 +67,14 @@ void main() {
       final second = channel.sendCommandAndReadReply('SYST');
 
       expect(await reader.moveNext(), isTrue);
-      expect(utf8.decode(reader.current), 'NOOP\\r\\n');
-      remote.add(utf8.encode('200 First complete\\r\\n'));
+      expect(utf8.decode(reader.current), 'NOOP\r\n');
+      remote.add(utf8.encode('200 First complete\r\n'));
       await remote.flush();
       expect((await first).code, 200);
 
       expect(await reader.moveNext(), isTrue);
-      expect(utf8.decode(reader.current), 'SYST\\r\\n');
-      remote.add(utf8.encode('215 UNIX Type: L8\\r\\n'));
+      expect(utf8.decode(reader.current), 'SYST\r\n');
+      remote.add(utf8.encode('215 UNIX Type: L8\r\n'));
       await remote.flush();
       expect((await second).code, 215);
 
