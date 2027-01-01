@@ -150,6 +150,68 @@ void main() {
       await server.close();
     });
 
+    test('uploads with STOU and returns only the server-confirmed unique name', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final payload = [9, 8, 7, 6];
+      final future = transfer.uploadUnique(
+        directory: '/uploads',
+        source: Stream<List<int>>.fromIterable([payload.sublist(0, 2), payload.sublist(2)]),
+        maxBytes: payload.length,
+      );
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'STOU /uploads');
+      peer.add(utf8.encode('150 FILE: unique-0001.bin\\r\\n'));
+      await peer.flush();
+      final received = await dataPeer.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+      expect(received, payload);
+      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
+      await peer.flush();
+
+      final result = await future;
+      expect(result.remotePath, '/uploads/unique-0001.bin');
+      expect(result.bytes, payload.length);
+      await reader.cancel();
+      await control.close();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
+    test('rejects STOU reply without an explicit unique filename', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.uploadUnique(
+        directory: '/uploads',
+        source: Stream<List<int>>.empty(),
+      );
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'STOU /uploads');
+      peer.add(utf8.encode('150 Opening unique data connection\\r\\n'));
+      await peer.flush();
+      await expectLater(future, throwsFormatException);
+      expect(() => control.sendCommand('NOOP'), throwsStateError);
+      dataPeer.destroy();
+      await reader.cancel();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
     test('rejects a RETR command without preliminary acceptance', () async {
       final (server, control, peer) = await _controlPair();
       final reader = StreamIterator<List<int>>(peer);

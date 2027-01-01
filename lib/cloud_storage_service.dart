@@ -647,6 +647,334 @@ class CloudStorageService {
     }
   }
 
+  /// Uploads an FTP file using STOU so the server allocates a new name.
+  /// The server-selected path is then downloaded and SHA-256 verified.
+  /// This is separate from uploadNewFile: FTP STOR cannot guarantee no-replace.
+  Future<String> uploadUniqueFile(
+    CloudConnection c, {
+    required File localFile,
+    required String remoteDirectory,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    if (c.protocol != CloudProtocol.ftp) {
+      throw UnsupportedError('Уникальная FTP-загрузка доступна только для обычного FTP.');
+    }
+    if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (!await localFile.exists()) {
+      throw FileSystemException('Выбранный файл не найден', localFile.path);
+    }
+    final size = await localFile.length();
+    final sourceDigestBefore = await sha256.bind(localFile.openRead()).first;
+
+    var base = c.path.trim().replaceAll('\\', '/');
+    base = base.replaceAll(RegExp(r'/+
+  Future<List<RemoteFileEntry>> listDirectory(
+    CloudConnection c, {
+    String directory = '',
+  }) async {
+    if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.protocol == CloudProtocol.ftps) {
+      throw UnsupportedError(
+        'FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно.',
+      );
+    }
+    final relativeDirectory = RemotePath.normalizeDirectory(directory);
+
+    switch (c.protocol) {
+      case CloudProtocol.smb:
+        if (c.path.trim().isEmpty) {
+          throw ArgumentError('Для SMB укажите имя общей папки (share)');
+        }
+        final pool = await Smb2Pool.connect(
+          host: c.host.trim(), share: c.path.trim(),
+          user: c.username, password: c.password,
+        ).timeout(const Duration(seconds: 20));
+        try {
+          final entries = await pool.listDirectory(relativeDirectory)
+              .timeout(const Duration(seconds: 20));
+          return entries
+              .where((e) => e.name != '.' && e.name != '..')
+              .map((e) => RemoteFileEntry(
+                    name: e.name,
+                    path: RemotePath.child(relativeDirectory, e.name),
+                    isDirectory: e.isDirectory,
+                    sizeBytes: e.isDirectory ? null : e.size,
+                  ))
+              .toList(growable: false);
+        } finally {
+          await pool.disconnect();
+        }
+
+      case CloudProtocol.webdav:
+        final scheme = c.port == 443 ? 'https' : 'http';
+        final baseUrl = scheme + '://' + c.host.trim() + ':' + c.port.toString();
+        final root = c.path.trim().replaceAll('\\', '/')
+            .replaceAll(RegExp(r'^/+|/+$'), '');
+        final client = WebdavClient.withCredentials(
+          c.username, c.password,
+          baseUrl: baseUrl + '/' + root + '/',
+          isPreemptive: false,
+        );
+        try {
+          final resources = await client.list(
+            relativeDirectory.isEmpty ? '/' : '/' + relativeDirectory + '/',
+          ).timeout(const Duration(seconds: 20));
+          return resources
+              .where((r) => r.name.isNotEmpty && r.name != '.' && r.name != '..')
+              .map((r) => RemoteFileEntry(
+                    name: r.name,
+                    path: RemotePath.child(relativeDirectory, r.name),
+                    isDirectory: r.isDirectory,
+                    sizeBytes: r.isDirectory ? null : r.contentLength,
+                    modifiedAt: r.modified,
+                  ))
+              .toList(growable: false);
+        } finally {
+          client.shutdown();
+        }
+
+      case CloudProtocol.sftp:
+        String? observedFingerprint;
+        final client = SFTPConnect(
+          c.host.trim(), port: c.port, user: c.username, pass: c.password,
+          showLog: false, timeout: 15,
+          onVerifyHostKey: (type, fingerprint) {
+            observedFingerprint = utf8.decode(fingerprint).trim();
+            return observedFingerprint == c.expectedHostFingerprint.trim() &&
+                c.expectedHostFingerprint.trim().isNotEmpty;
+          },
+        );
+        try {
+          final connected = await _connectSftp(client, () => observedFingerprint, c.expectedHostFingerprint);
+          if (!connected) {
+            if (observedFingerprint != null) {
+              if (c.expectedHostFingerprint.trim().isEmpty) {
+                throw StateError(
+                  'Новый ключ SFTP-сервера. SHA256 fingerprint: ' +
+                  observedFingerprint! +
+                  '. Сверьте его по независимому доверенному каналу. Соединение заблокировано.',
+                );
+              }
+              throw StateError('Ключ SFTP-сервера не совпадает. Соединение заблокировано.');
+            }
+            throw StateError('SFTP-сервер отклонил соединение.');
+          }
+          final remoteBase = c.path.trim().isEmpty ? '.' : c.path.trim();
+          final remoteDirectory = relativeDirectory.isEmpty
+              ? remoteBase
+              : remoteBase + '/' + relativeDirectory;
+          final entries = await client.listDirectoryContent(remoteDirectory)
+              .timeout(const Duration(seconds: 20));
+          return entries
+              .where((e) => e.name != '.' && e.name != '..' &&
+                  e.type != FTPEntryType.link && e.type != FTPEntryType.unknown)
+              .map((e) => RemoteFileEntry(
+                    name: e.name,
+                    path: RemotePath.child(relativeDirectory, e.name),
+                    isDirectory: e.type == FTPEntryType.dir,
+                    sizeBytes: e.type == FTPEntryType.dir ? null : e.size,
+                    modifiedAt: e.modifyTime,
+                  ))
+              .toList(growable: false);
+        } finally {
+          await client.disconnect();
+        }
+
+      case CloudProtocol.ftp:
+      case CloudProtocol.ftps:
+        final client = FTPConnect(
+          c.host.trim(), port: c.port, user: c.username, pass: c.password,
+          showLog: false, timeout: 15,
+          securityType: c.protocol == CloudProtocol.ftps
+              ? SecurityType.ftps : SecurityType.ftp,
+        );
+        try {
+          await client.connect().timeout(const Duration(seconds: 20));
+          final remoteBase = c.path.trim().isEmpty ? '.' : c.path.trim();
+          final remoteDirectory = relativeDirectory.isEmpty
+              ? remoteBase
+              : remoteBase + '/' + relativeDirectory;
+          final entries = await client.listDirectoryContent(remoteDirectory)
+              .timeout(const Duration(seconds: 20));
+          return entries
+              .where((e) => e.name != '.' && e.name != '..' &&
+                  e.type != FTPEntryType.link && e.type != FTPEntryType.unknown)
+              .map((e) => RemoteFileEntry(
+                    name: e.name,
+                    path: RemotePath.child(relativeDirectory, e.name),
+                    isDirectory: e.type == FTPEntryType.dir,
+                    sizeBytes: e.type == FTPEntryType.dir ? null : e.size,
+                    modifiedAt: e.modifyTime,
+                  ))
+              .toList(growable: false);
+        } finally {
+          await client.disconnect();
+        }
+    }
+  }
+
+  Future<StorageCapacity> getCapacity(CloudConnection c) async {
+    if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    switch (c.protocol) {
+      case CloudProtocol.smb:
+        if (c.path.trim().isEmpty) throw ArgumentError('Для SMB укажите имя общей папки (share)');
+        final pool = await Smb2Pool.connect(host: c.host.trim(), share: c.path.trim(), user: c.username, password: c.password).timeout(const Duration(seconds: 20));
+        try {
+          final stats = await pool.statvfs('').timeout(const Duration(seconds: 20));
+          return StorageCapacity(totalBytes: stats.totalSize, freeBytes: stats.freeSize, availableBytes: stats.availableSize);
+        } finally {
+          await pool.disconnect();
+        }
+      case CloudProtocol.webdav:
+        final scheme = c.port == 443 ? 'https' : 'http';
+        final base = scheme + '://' + c.host.trim() + ':' + c.port.toString();
+        final path = c.path.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+        final client = WebdavClient.withCredentials(c.username, c.password, baseUrl: base + '/' + path + '/', isPreemptive: false);
+        try {
+          final quota = await client.getQuota('/').timeout(const Duration(seconds: 20));
+          final used = quota.quotaUsedBytes;
+          final available = quota.quotaAvailableBytes;
+          if (used == null || available == null) {
+            throw UnsupportedError('WebDAV-сервер не сообщил полную квоту хранилища.');
+          }
+          return StorageCapacity(totalBytes: used + available, freeBytes: available, availableBytes: available);
+        } finally {
+          client.shutdown();
+        }
+      case CloudProtocol.sftp:
+      case CloudProtocol.ftp:
+      case CloudProtocol.ftps:
+        throw UnsupportedError('Этот серверный протокол пока не предоставляет получение ёмкости в текущем клиенте. Для точных данных потребуется поддержка statvfs/квоты на сервере.');
+    }
+  }
+
+  Future<List<String>> testAndList(CloudConnection c) async {
+    if (c.host.trim().isEmpty) throw ArgumentError('Укажите адрес сервера');
+    if (c.protocol == CloudProtocol.ftps) {
+      throw UnsupportedError('FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно.');
+    }
+    switch (c.protocol) {
+      case CloudProtocol.smb:
+        if (c.path.trim().isEmpty) throw ArgumentError('Для SMB укажите имя общей папки (share)');
+        final pool = await Smb2Pool.connect(host: c.host.trim(), share: c.path.trim(), user: c.username, password: c.password).timeout(const Duration(seconds: 20));
+        try {
+          final entries = await pool.listDirectory('').timeout(const Duration(seconds: 20));
+          return entries.map((e) => e.name).toList();
+        } finally {
+          await pool.disconnect();
+        }
+      case CloudProtocol.webdav:
+        final scheme = c.port == 443 ? 'https' : 'http';
+        final base = scheme + '://' + c.host.trim() + ':' + c.port.toString();
+        final path = c.path.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+        final client = WebdavClient.withCredentials(c.username, c.password, baseUrl: base + '/' + path + '/', isPreemptive: false);
+        try {
+          final entries = await client.list('/').timeout(const Duration(seconds: 20));
+          return entries.map((e) => e.name).toList();
+        } finally {
+          client.shutdown();
+        }
+      case CloudProtocol.sftp:
+        String? observedFingerprint;
+        final client = SFTPConnect(c.host.trim(), port: c.port, user: c.username, pass: c.password, showLog: false, timeout: 15,
+          onVerifyHostKey: (type, fingerprint) {
+            observedFingerprint = utf8.decode(fingerprint).trim();
+            return observedFingerprint == c.expectedHostFingerprint.trim() && c.expectedHostFingerprint.trim().isNotEmpty;
+          },
+        );
+        try {
+          final connected = await _connectSftp(client, () => observedFingerprint, c.expectedHostFingerprint);
+          if (!connected) {
+            if (observedFingerprint != null) {
+              final expected = c.expectedHostFingerprint.trim();
+              if (expected.isEmpty) throw StateError('Новый ключ SFTP-сервера. SHA256 fingerprint: ' + observedFingerprint! + '. Сверьте его по независимому доверенному каналу. Соединение заблокировано до подтверждения.');
+              throw StateError('Ключ SFTP-сервера не совпадает. Ожидался: ' + expected + '; получен: ' + observedFingerprint! + '. Соединение заблокировано.');
+            }
+            throw StateError('SFTP-сервер отклонил соединение.');
+          }
+          final entries = await client.listDirectoryContent(c.path.trim().isEmpty ? '.' : c.path.trim()).timeout(const Duration(seconds: 20));
+          return entries.map((e) => e.toString()).toList();
+        } finally {
+          await client.disconnect();
+        }
+      case CloudProtocol.ftp:
+      case CloudProtocol.ftps:
+        final client = FTPConnect(c.host.trim(), port: c.port, user: c.username, pass: c.password, showLog: false, timeout: 15,
+          securityType: c.protocol == CloudProtocol.ftps ? SecurityType.ftps : SecurityType.ftp);
+        try {
+          await client.connect().timeout(const Duration(seconds: 20));
+          final entries = await client.listDirectoryContent(c.path.trim().isEmpty ? '.' : c.path.trim()).timeout(const Duration(seconds: 20));
+          return entries.map((e) => e.toString()).toList();
+        } finally {
+          await client.disconnect();
+        }
+    }
+  }
+
+
+
+  /// Resumes an SMB download into one app-owned persistent partial file.
+  /// The existing prefix is compared with the current remote prefix before
+  /// appending. The SMB read handle is kept open so a reconnect cannot silently
+  /// switch to a different file at the same path.
+}
+), '');
+    final relative = RemotePath.normalizeDirectory(remoteDirectory);
+    final directory = base.isEmpty
+        ? (relative.isEmpty ? '.' : relative)
+        : (relative.isEmpty ? base : '$base/$relative');
+
+    final session = await FtpTransferSession.connectAuthenticated(
+      host: c.host.trim(),
+      port: c.port,
+      username: c.username,
+      password: c.password,
+    ).timeout(const Duration(seconds: 30));
+    File? verificationFile;
+    try {
+      final upload = await session.uploadUnique(
+        directory: directory,
+        source: localFile.openRead(),
+        maxBytes: size,
+      ).timeout(const Duration(minutes: 30));
+      if (upload.bytes != size) {
+        throw StateError(
+          'Размер FTP-отправки не совпадает: ожидалось $size байт, отправлено ${upload.bytes} байт.',
+        );
+      }
+
+      verificationFile = File(
+        '${Directory.systemTemp.path}/homecloud-ftp-verify-${DateTime.now().microsecondsSinceEpoch}.part',
+      );
+      final sink = verificationFile.openWrite(mode: FileMode.writeOnly);
+      final verifiedBytes = await session.download(
+        upload.remotePath,
+        sink,
+        maxBytes: size,
+        closeSink: true,
+      ).timeout(const Duration(minutes: 30));
+      if (verifiedBytes != size || await verificationFile.length() != size) {
+        throw StateError('FTP-сервер не подтвердил полный размер загруженного файла.');
+      }
+      final remoteDigest = await sha256.bind(verificationFile.openRead()).first;
+      final sourceDigestAfter = await sha256.bind(localFile.openRead()).first;
+      if (sourceDigestBefore.toString() != sourceDigestAfter.toString() ||
+          sourceDigestBefore.toString() != remoteDigest.toString()) {
+        throw StateError(
+          'SHA-256 исходного и удалённого FTP-файла не совпадает. Копия не считается проверенной.',
+        );
+      }
+      await session.control.quit().timeout(const Duration(seconds: 10));
+      onProgress?.call(size, size);
+      return upload.remotePath;
+    } finally {
+      await session.control.close();
+      if (verificationFile != null && await verificationFile.exists()) {
+        await verificationFile.delete();
+      }
+    }
+  }
+
   /// Lists one directory using metadata only. This operation is read-only.
   Future<List<RemoteFileEntry>> listDirectory(
     CloudConnection c, {
