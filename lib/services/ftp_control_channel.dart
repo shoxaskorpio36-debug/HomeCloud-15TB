@@ -44,34 +44,53 @@ class FtpControlChannel {
     await _socket.flush();
   }
 
-  /// Reads one complete, bounded FTP reply from the sole socket reader.
-  Future<FtpReply> readReply() async {
+  /// Reads one complete, bounded FTP reply.
+  ///
+  /// A timeout closes the channel because the pending stream read cannot be
+  /// safely reused as the next reply read.
+  Future<FtpReply> readReply({
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     _ensureOpen();
-    final lines = <String>[];
-    final first = await _nextLine();
-    lines.add(first);
-    if (first.length < 4 ||
-        !RegExp(r'^\d{3}[- ]').hasMatch(first)) {
-      throw const FormatException('Malformed FTP reply status line.');
-    }
-    final code = first.substring(0, 3);
-    if (first[3] == '-') {
-      final terminator = '$code ';
-      while (true) {
-        if (lines.length >= 50) {
-          throw const FormatException('FTP reply has too many lines.');
-        }
-        final line = await _nextLine();
-        lines.add(line);
-        if (line.startsWith(terminator)) break;
+    try {
+      final lines = <String>[];
+      final first = await _nextLine(timeout);
+      lines.add(first);
+      if (first.length < 4 ||
+          !RegExp(r'^\d{3}[- ]').hasMatch(first)) {
+        throw const FormatException('Malformed FTP reply status line.');
       }
+      final code = first.substring(0, 3);
+      if (first[3] == '-') {
+        final terminator = '$code ';
+        while (true) {
+          if (lines.length >= 50) {
+            throw const FormatException('FTP reply has too many lines.');
+          }
+          final line = await _nextLine(timeout);
+          lines.add(line);
+          if (line.startsWith(terminator)) break;
+        }
+      }
+      return FtpReply.parse(lines);
+    } on TimeoutException {
+      _closed = true;
+      _socket.destroy();
+      await _chunks.cancel();
+      rethrow;
     }
-    return FtpReply.parse(lines);
   }
 
-  Future<String> _nextLine() async {
+  Future<String> _nextLine(Duration timeout) async {
     while (_pendingLines.isEmpty) {
-      if (!await _chunks.moveNext()) {
+      final hasChunk = await _chunks.moveNext().timeout(
+        timeout,
+        onTimeout: () => throw TimeoutException(
+          'Timed out waiting for FTP control reply.',
+          timeout,
+        ),
+      );
+      if (!hasChunk) {
         _buffer.finish();
         throw const SocketException('FTP control connection closed.');
       }

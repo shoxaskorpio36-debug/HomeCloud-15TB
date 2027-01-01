@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,7 +33,9 @@ void main() {
 
     test('preserves multiple lines received in one TCP chunk', () async {
       final (server, channel, remote) = await _pair();
-      remote.add(utf8.encode('220-First\r\nintermediate\r\n220 Ready\r\n221 Bye\r\n'));
+      remote.add(utf8.encode(
+        '220-First\r\nintermediate\r\n220 Ready\r\n221 Bye\r\n',
+      ));
       await remote.flush();
       expect((await channel.readReply()).lines, [
         '220-First',
@@ -47,8 +50,8 @@ void main() {
 
     test('rejects command injection', () async {
       final (server, channel, remote) = await _pair();
-      expect(
-        () => channel.sendCommand('NOOP\r\nDELE important.txt'),
+      await expectLater(
+        channel.sendCommand('NOOP\r\nDELE important.txt'),
         throwsFormatException,
       );
       await channel.close();
@@ -61,6 +64,18 @@ void main() {
       remote.add(utf8.encode('220 ${List.filled(4097, 'A').join()}\r\n'));
       await remote.flush();
       await expectLater(channel.readReply(), throwsFormatException);
+      await channel.close();
+      remote.destroy();
+      await server.close();
+    });
+
+    test('times out and closes the channel when no reply arrives', () async {
+      final (server, channel, remote) = await _pair();
+      await expectLater(
+        channel.readReply(timeout: const Duration(milliseconds: 20)),
+        throwsA(isA<TimeoutException>()),
+      );
+      await expectLater(channel.sendCommand('NOOP'), throwsStateError);
       await channel.close();
       remote.destroy();
       await server.close();
