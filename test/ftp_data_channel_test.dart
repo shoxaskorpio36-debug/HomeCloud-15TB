@@ -87,6 +87,7 @@ void main() {
       final sink = file.openWrite();
       remote.add([1, 2, 3, 4]);
       await remote.flush();
+      await remote.close(); // Signal EOF so the receiver can finish.
       final copied = await channel.pipeTo(sink, maxBytes: 4, closeSink: true);
       expect(copied, 4);
       expect(await file.readAsBytes(), [1, 2, 3, 4]);
@@ -150,37 +151,3 @@ void main() {
   });
 }
 
-class _CollectingSink implements IOSink {
-  _CollectingSink(this.bytes);
-  final List<int> bytes;
-  @override
-  void add(List<int> data) => bytes.addAll(data);
-  @override
-  void addError(Object error, [StackTrace? stackTrace]) => throw error;
-  @override
-  Future<void> addStream(Stream<List<int>> stream) async {
-    await for (final chunk in stream) { add(chunk); }
-  }
-  @override
-  Future<void> flush() async {}
-  @override
-  Future<void> close() async {}
-  @override
-  Encoding get encoding => utf8;
-  @override
-  set encoding(Encoding value) {}
-  @override
-  Future<void> get done async {}
-  @override
-  void write(Object? object) => add(utf8.encode('$object'));
-  @override
-  void writeAll(Iterable objects, [String separator = '']) =>
-      write(objects.join(separator));
-  @override
-  void writeCharCode(int charCode) => add([charCode]);
-  @override
-  void writeln([Object? object = '']) {
-    write(object);
-    write('\n');
-  }
-}
