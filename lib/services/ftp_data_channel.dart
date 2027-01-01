@@ -34,6 +34,8 @@ class FtpDataChannel {
     return FtpDataChannel._(socket);
   }
 
+  bool get isClosed => _closed;
+
   /// Incoming data from the server. Consume this stream only once.
   Stream<List<int>> get stream {
     _ensureOpen();

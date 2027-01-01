@@ -83,13 +83,14 @@ void main() {
         ),
       );
       final remote = await accepted;
-      final output = <int>[];
-      final sink = _CollectingSink(output);
+      final file = File('${Directory.systemTemp.path}/ftp-pipe-${DateTime.now().microsecondsSinceEpoch}.bin');
+      final sink = file.openWrite();
       remote.add([1, 2, 3, 4]);
       await remote.flush();
-      final copied = await channel.pipeTo(sink, maxBytes: 4);
+      final copied = await channel.pipeTo(sink, maxBytes: 4, closeSink: true);
       expect(copied, 4);
-      expect(output, [1, 2, 3, 4]);
+      expect(await file.readAsBytes(), [1, 2, 3, 4]);
+      await file.delete();
       await channel.close();
       remote.destroy();
       await server.close();
@@ -108,11 +109,13 @@ void main() {
       final remote = await accepted;
       remote.add([1, 2, 3, 4]);
       await remote.flush();
+      final file = File('${Directory.systemTemp.path}/ftp-limit-${DateTime.now().microsecondsSinceEpoch}.bin');
       await expectLater(
-        channel.pipeTo(_CollectingSink(<int>[]), maxBytes: 3),
+        channel.pipeTo(file.openWrite(), maxBytes: 3, closeSink: true),
         throwsFormatException,
       );
       expect(channel.isClosed, isTrue);
+      if (await file.exists()) await file.delete();
       remote.destroy();
       await server.close();
     });
@@ -129,11 +132,11 @@ void main() {
       );
       final remote = await accepted;
       await expectLater(
-        channel.pipeTo(_CollectingSink(<int>[]), maxBytes: -1),
+        channel.pipeTo(File('${Directory.systemTemp.path}/unused').openWrite(), maxBytes: -1),
         throwsArgumentError,
       );
       await expectLater(
-        channel.pipeTo(_CollectingSink(<int>[]), idleTimeout: Duration.zero),
+        channel.pipeTo(File('${Directory.systemTemp.path}/unused').openWrite(), idleTimeout: Duration.zero),
         throwsArgumentError,
       );
       await channel.close();
