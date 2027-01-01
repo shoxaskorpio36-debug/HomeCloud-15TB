@@ -72,6 +72,7 @@ void main() {
       remote.destroy();
       await server.close();
     });
+
     test('pipes incoming data with bounded byte count', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final accepted = server.first;
@@ -87,7 +88,7 @@ void main() {
       final sink = file.openWrite();
       remote.add([1, 2, 3, 4]);
       await remote.flush();
-      await remote.close(); // Signal EOF so the receiver can finish.
+      await remote.close();
       final copied = await channel.pipeTo(sink, maxBytes: 4, closeSink: true);
       expect(copied, 4);
       expect(await file.readAsBytes(), [1, 2, 3, 4]);
@@ -97,7 +98,7 @@ void main() {
       await server.close();
     });
 
-    test('aborts data stream when byte limit is exceeded', () async {
+    test('aborts incoming stream when byte limit is exceeded', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final accepted = server.first;
       final channel = await FtpDataChannel.connectPassive(
@@ -148,6 +149,51 @@ void main() {
       remote.destroy();
       await server.close();
     });
+
+    test('streams upload data and closes the data socket at EOF', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = server.first;
+      final channel = await FtpDataChannel.connectPassive(
+        controlHost: InternetAddress.loopbackIPv4.address,
+        endpoint: FtpPassiveEndpoint(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+        ),
+      );
+      final remote = await accepted;
+      final receivedFuture = remote.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+      final sent = await channel.pipeFrom(
+        Stream<List<int>>.fromIterable([[1, 2], [3, 4, 5]]),
+        maxBytes: 5,
+      );
+      expect(sent, 5);
+      expect(await receivedFuture, [1, 2, 3, 4, 5]);
+      expect(channel.isClosed, isTrue);
+      remote.destroy();
+      await server.close();
+    });
+
+    test('aborts upload when byte limit is exceeded', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = server.first;
+      final channel = await FtpDataChannel.connectPassive(
+        controlHost: InternetAddress.loopbackIPv4.address,
+        endpoint: FtpPassiveEndpoint(
+          host: InternetAddress.loopbackIPv4.address,
+          port: server.port,
+        ),
+      );
+      final remote = await accepted;
+      await expectLater(
+        channel.pipeFrom(
+          Stream<List<int>>.fromIterable([[1, 2], [3, 4]]),
+          maxBytes: 3,
+        ),
+        throwsFormatException,
+      );
+      expect(channel.isClosed, isTrue);
+      remote.destroy();
+      await server.close();
+    });
   });
 }
-

@@ -48,7 +48,7 @@ class FtpDataChannel {
     await _socket.flush();
   }
 
-  /// Copies the incoming data stream to [sink] with bounded memory.
+  /// Copies incoming data to [sink] with bounded memory.
   ///
   /// The stream is consumed once. [maxBytes] limits total accepted data;
   /// [idleTimeout] bounds the wait for each next chunk. The sink is closed
@@ -79,6 +79,37 @@ class FtpDataChannel {
       rethrow;
     } finally {
       if (closeSink) await sink.close();
+    }
+  }
+
+  /// Streams local data to the FTP server without buffering the whole file.
+  ///
+  /// The data socket is closed after the source ends so the server can detect
+  /// end-of-file. [maxBytes] bounds the total number of bytes sent.
+  Future<int> pipeFrom(
+    Stream<List<int>> source, {
+    int maxBytes = 1 << 40,
+    Duration idleTimeout = const Duration(seconds: 30),
+  }) async {
+    _ensureOpen();
+    if (maxBytes < 0 || idleTimeout <= Duration.zero) {
+      throw ArgumentError('Invalid FTP stream limits.');
+    }
+    var total = 0;
+    try {
+      await for (final chunk in source.timeout(idleTimeout)) {
+        if (chunk.length > maxBytes - total) {
+          throw const FormatException('FTP upload stream exceeded its byte limit.');
+        }
+        _socket.add(chunk);
+        total += chunk.length;
+      }
+      await _socket.flush();
+      await close();
+      return total;
+    } catch (_) {
+      destroy();
+      rethrow;
     }
   }
 
