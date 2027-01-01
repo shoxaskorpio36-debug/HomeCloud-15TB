@@ -293,7 +293,7 @@ void main() {
       peer.add(utf8.encode('150 FILE: oversized.bin\r\n'));
       await peer.flush();
 
-      await expectLater(future, throwsStateError);
+      await expectLater(future, throwsFormatException);
       expect(() => control.sendCommand('NOOP'), throwsStateError);
       await reader.cancel();
       dataPeer.destroy();
