@@ -115,7 +115,7 @@ class FtpTransferSession {
     try {
       final epsv = await _commandReply('EPSV');
       if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received \${epsv.code}).');
+        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
       }
       final endpoint = FtpPassiveEndpoint.parseEpsv(
         epsv.lines.single,
@@ -134,7 +134,7 @@ class FtpTransferSession {
       final preliminary = await control.readReply(timeout: replyTimeout);
       if (preliminary.code != 125 && preliminary.code != 150) {
         throw FormatException(
-          'FTP STOU was not accepted (received \${preliminary.code}).',
+          'FTP STOU was not accepted (received ${preliminary.code}).',
         );
       }
 
@@ -152,7 +152,7 @@ class FtpTransferSession {
       final completion = await control.readReply(timeout: replyTimeout);
       if (completion.code != 226 && completion.code != 250) {
         throw FormatException(
-          'FTP unique upload did not complete successfully (received \${completion.code}).',
+          'FTP unique upload did not complete successfully (received ${completion.code}).',
         );
       }
       return FtpUniqueUploadResult(remotePath: uniquePath, bytes: transferred);
