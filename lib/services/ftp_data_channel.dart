@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'ftp_protocol_primitives.dart';
@@ -43,6 +44,40 @@ class FtpDataChannel {
     _ensureOpen();
     _socket.add(bytes);
     await _socket.flush();
+  }
+
+  /// Copies the incoming data stream to [sink] with bounded memory.
+  ///
+  /// The stream is consumed once. [maxBytes] limits total accepted data;
+  /// [idleTimeout] bounds the wait for each next chunk. The sink is closed
+  /// only when [closeSink] is true.
+  Future<int> pipeTo(
+    IOSink sink, {
+    int maxBytes = 1 << 40,
+    Duration idleTimeout = const Duration(seconds: 30),
+    bool closeSink = false,
+  }) async {
+    _ensureOpen();
+    if (maxBytes < 0 || idleTimeout <= Duration.zero) {
+      throw ArgumentError('Invalid FTP stream limits.');
+    }
+    var total = 0;
+    try {
+      await for (final chunk in _socket.timeout(idleTimeout)) {
+        if (chunk.length > maxBytes - total) {
+          throw const FormatException('FTP data stream exceeded its byte limit.');
+        }
+        sink.add(chunk);
+        total += chunk.length;
+      }
+      await sink.flush();
+      return total;
+    } catch (_) {
+      destroy();
+      rethrow;
+    } finally {
+      if (closeSink) await sink.close();
+    }
   }
 
   /// Gracefully closes after pending writes have been flushed.
