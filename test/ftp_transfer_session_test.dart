@@ -1,0 +1,157 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homecloud15tb/services/ftp_control_channel.dart';
+import 'package:homecloud15tb/services/ftp_transfer_session.dart';
+
+Future<(ServerSocket, FtpControlChannel, Socket)> _controlPair() async {
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final accepted = server.first;
+  final connecting = FtpControlChannel.connect(
+    InternetAddress.loopbackIPv4.address, server.port,
+  );
+  final peer = await accepted;
+  peer.add(utf8.encode('220 Ready\r\n'));
+  await peer.flush();
+  return (server, await connecting, peer);
+}
+
+Future<String> _readCommand(StreamIterator<List<int>> reader) async {
+  final bytes = <int>[];
+  while (await reader.moveNext()) {
+    bytes.addAll(reader.current);
+    final text = utf8.decode(bytes);
+    if (text.contains('\r\n')) return text.split('\r\n').first;
+  }
+  throw StateError('Control peer closed.');
+}
+
+void main() {
+  group('FtpTransferSession', () {
+    test('downloads with EPSV RETR and validates final 226', () async {
+      final (controlServer, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final file = File('${Directory.systemTemp.path}/ftp-retr-${DateTime.now().microsecondsSinceEpoch}.bin');
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.download('/remote.bin', file.openWrite(), closeSink: true);
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'RETR /remote.bin');
+      peer.add(utf8.encode('150 Opening data connection\r\n'));
+      await peer.flush();
+      dataPeer.add([1, 2, 3, 4]);
+      await dataPeer.flush();
+      await dataPeer.close();
+      expect(await future, 4);
+      peer.add(utf8.encode('226 Transfer complete\r\n'));
+      await peer.flush();
+      // Completion reply is consumed before the transfer future resolves.
+      expect(await file.readAsBytes(), [1, 2, 3, 4]);
+      await file.delete();
+      dataPeer.destroy();
+      await reader.cancel();
+      await control.close();
+      peer.destroy();
+      await passive.close();
+      await controlServer.close();
+    });
+
+    test('uploads with EPSV STOR and validates final 250', () async {
+      final (controlServer, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.upload(
+        '/upload.bin',
+        Stream<List<int>>.fromIterable([[1, 2], [3, 4]]),
+      );
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'STOR /upload.bin');
+      peer.add(utf8.encode('150 Opening data connection\r\n'));
+      await peer.flush();
+      final bytes = await dataPeer.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+      expect(bytes, [1, 2, 3, 4]);
+      peer.add(utf8.encode('250 Requested file action okay\r\n'));
+      await peer.flush();
+      expect(await future, 4);
+      await reader.cancel();
+      await control.close();
+      peer.destroy();
+      await passive.close();
+      await controlServer.close();
+    });
+
+    test('rejects a RETR command without preliminary acceptance', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.download('/missing.bin', File('/tmp/ftp-no-file').openWrite());
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'RETR /missing.bin');
+      peer.add(utf8.encode('550 File unavailable\r\n'));
+      await peer.flush();
+      await expectLater(future, throwsFormatException);
+      expect(() => control.sendCommand('NOOP'), throwsStateError);
+      dataPeer.destroy();
+      await reader.cancel();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
+    test('rejects invalid remote path before network commands', () async {
+      final (server, control, peer) = await _controlPair();
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      await expectLater(
+        transfer.download('/bad\r\nDELE x', File('/tmp/ftp-invalid').openWrite()),
+        throwsArgumentError,
+      );
+      await control.close();
+      peer.destroy();
+      await server.close();
+    });
+
+    test('rejects unsuccessful final transfer reply and closes control', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.upload('/x', Stream<List<int>>.empty());
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'STOR /x');
+      peer.add(utf8.encode('150 Data connection open\r\n'));
+      await peer.flush();
+      await dataPeer.drain<void>();
+      peer.add(utf8.encode('451 Local error\r\n'));
+      await peer.flush();
+      await expectLater(future, throwsFormatException);
+      expect(() => control.sendCommand('NOOP'), throwsStateError);
+      await reader.cancel();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+  });
+}

@@ -1,0 +1,120 @@
+import 'dart:io';
+
+import 'ftp_control_channel.dart';
+import 'ftp_data_channel.dart';
+import 'ftp_protocol_primitives.dart';
+
+/// Plain-FTP passive transfer orchestration.
+///
+/// Authentication, TLS/FTPS, active mode, resume and server-specific encoding
+/// are intentionally not implemented. Call only after a server session is
+/// authenticated by a separately reviewed mechanism.
+class FtpTransferSession {
+  FtpTransferSession({
+    required this.control,
+    required this.controlHost,
+    this.replyTimeout = const Duration(seconds: 30),
+    this.dataConnectTimeout = const Duration(seconds: 10),
+    this.idleTimeout = const Duration(seconds: 30),
+  });
+
+  final FtpControlChannel control;
+  final String controlHost;
+  final Duration replyTimeout;
+  final Duration dataConnectTimeout;
+  final Duration idleTimeout;
+
+  /// Downloads one remote path into [sink] using EPSV + RETR.
+  Future<int> download(
+    String remotePath,
+    IOSink sink, {
+    int maxBytes = 1 << 40,
+    bool closeSink = false,
+  }) => _transfer(
+    command: 'RETR',
+    path: remotePath,
+    maxBytes: maxBytes,
+    runData: (data) => data.pipeTo(
+      sink,
+      maxBytes: maxBytes,
+      idleTimeout: idleTimeout,
+      closeSink: closeSink,
+    ),
+  );
+
+  /// Uploads [source] to one remote path using EPSV + STOR.
+  Future<int> upload(
+    String remotePath,
+    Stream<List<int>> source, {
+    int maxBytes = 1 << 40,
+  }) => _transfer(
+    command: 'STOR',
+    path: remotePath,
+    maxBytes: maxBytes,
+    runData: (data) => data.pipeFrom(
+      source,
+      maxBytes: maxBytes,
+      idleTimeout: idleTimeout,
+    ),
+  );
+
+  Future<int> _transfer({
+    required String command,
+    required String path,
+    required int maxBytes,
+    required Future<int> Function(FtpDataChannel data) runData,
+  }) => control.withTransaction(() async {
+    if (controlHost.trim().isEmpty || path.isEmpty ||
+        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
+        maxBytes < 0 || replyTimeout <= Duration.zero ||
+        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
+      throw ArgumentError('Invalid FTP transfer parameters.');
+    }
+
+    FtpDataChannel? data;
+    try {
+      final epsv = await _commandReply('EPSV');
+      if (epsv.code != 229) {
+        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
+      }
+      final endpoint = FtpPassiveEndpoint.parseEpsv(
+        epsv.lines.single,
+        controlHost: controlHost,
+      );
+      data = await FtpDataChannel.connectPassive(
+        controlHost: controlHost,
+        endpoint: endpoint,
+        timeout: dataConnectTimeout,
+      );
+
+      await control.sendCommand('$command $path');
+      final preliminary = await control.readReply(timeout: replyTimeout);
+      if (preliminary.code != 125 && preliminary.code != 150) {
+        throw FormatException(
+          'FTP $command was not accepted (received ${preliminary.code}).',
+        );
+      }
+
+      final transferred = await runData(data);
+      data = null; // pipeTo/pipeFrom owns and closes the data channel.
+      final completion = await control.readReply(timeout: replyTimeout);
+      if (completion.code != 226 && completion.code != 250) {
+        throw FormatException(
+          'FTP transfer did not complete successfully (received ${completion.code}).',
+        );
+      }
+      return transferred;
+    } catch (_) {
+      data?.destroy();
+      // After a transfer starts, a missing/failed completion reply makes the
+      // control stream ambiguous. Close rather than risk reusing it unsafely.
+      await control.close();
+      rethrow;
+    }
+  });
+
+  Future<FtpReply> _commandReply(String command) async {
+    await control.sendCommand(command);
+    return control.readReply(timeout: replyTimeout);
+  }
+}

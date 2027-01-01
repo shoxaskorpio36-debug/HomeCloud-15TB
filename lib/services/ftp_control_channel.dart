@@ -6,9 +6,6 @@ import 'ftp_control_line_buffer.dart';
 import 'ftp_protocol_primitives.dart';
 
 /// Single-reader FTP control connection.
-///
-/// Commands and replies must be used sequentially. This class intentionally
-/// does not implement authentication, TLS, or data transfers.
 class FtpControlChannel {
   FtpControlChannel._(this._socket) : _chunks = StreamIterator(_socket) {
     _socket.setOption(SocketOption.tcpNoDelay, true);
@@ -35,13 +32,9 @@ class FtpControlChannel {
     final channel = FtpControlChannel._(socket);
     try {
       var reply = await channel.readReply(timeout: greetingTimeout);
-      if (reply.code == 120) {
-        reply = await channel.readReply(timeout: greetingTimeout);
-      }
+      if (reply.code == 120) reply = await channel.readReply(timeout: greetingTimeout);
       if (reply.code != 220) {
-        throw FormatException(
-          'FTP server did not send a 220 greeting (received ${reply.code}).',
-        );
+        throw FormatException('FTP server did not send a 220 greeting (received ${reply.code}).');
       }
       channel.greeting = reply;
       return channel;
@@ -51,11 +44,9 @@ class FtpControlChannel {
     }
   }
 
-  /// Writes one command. CR/LF and other control characters are forbidden.
   Future<void> sendCommand(String command) async {
     _ensureOpen();
-    if (command.isEmpty ||
-        command.length > 510 ||
+    if (command.isEmpty || command.length > 510 ||
         command.codeUnits.any((unit) => unit < 0x20 || unit > 0x7e)) {
       throw const FormatException('Invalid FTP command line.');
     }
@@ -63,13 +54,7 @@ class FtpControlChannel {
     await _socket.flush();
   }
 
-  /// Reads one complete, bounded FTP reply.
-  ///
-  /// A timeout closes the channel because the pending stream read cannot be
-  /// safely reused as the next reply read.
-  Future<FtpReply> readReply({
-    Duration timeout = const Duration(seconds: 30),
-  }) async {
+  Future<FtpReply> readReply({Duration timeout = const Duration(seconds: 30)}) async {
     _ensureOpen();
     try {
       final lines = <String>[];
@@ -82,9 +67,7 @@ class FtpControlChannel {
       if (first[3] == '-') {
         final terminator = '$code ';
         while (true) {
-          if (lines.length >= 50) {
-            throw const FormatException('FTP reply has too many lines.');
-          }
+          if (lines.length >= 50) throw const FormatException('FTP reply has too many lines.');
           final line = await _nextLine(timeout);
           lines.add(line);
           if (line.startsWith(terminator)) break;
@@ -99,43 +82,36 @@ class FtpControlChannel {
     }
   }
 
-  /// Sends a command and reads its reply as one serialized transaction.
-  ///
-  /// Concurrent calls are queued so replies cannot be consumed by the wrong
-  /// caller. The initial server greeting is consumed by [connect]. Do not mix
-  /// this method with direct [sendCommand]/[readReply] calls on one connection.
-  Future<FtpReply> sendCommandAndReadReply(
-    String command, {
-    Duration timeout = const Duration(seconds: 30),
-  }) {
+  /// Runs a complete multi-command exchange without allowing another caller
+  /// to consume an intermediate or final reply.
+  Future<T> withTransaction<T>(Future<T> Function() action) {
     final previous = _transactionTail;
     final release = Completer<void>();
     _transactionTail = release.future;
-
     return () async {
       await previous;
       try {
-        await sendCommand(command);
-        return await readReply(timeout: timeout);
+        _ensureOpen();
+        return await action();
       } finally {
         release.complete();
       }
     }();
   }
 
-  /// Gracefully ends the FTP session and always closes the control socket.
-  ///
-  /// The server must acknowledge QUIT with 221. Any other reply is treated as
-  /// a protocol error; the socket is still closed in all cases.
-  Future<void> quit({
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
+  Future<FtpReply> sendCommandAndReadReply(
+    String command, {
+    Duration timeout = const Duration(seconds: 30),
+  }) => withTransaction(() async {
+    await sendCommand(command);
+    return readReply(timeout: timeout);
+  });
+
+  Future<void> quit({Duration timeout = const Duration(seconds: 10)}) async {
     try {
       final reply = await sendCommandAndReadReply('QUIT', timeout: timeout);
       if (reply.code != 221) {
-        throw FormatException(
-          'FTP server did not confirm QUIT with 221 (received ${reply.code}).',
-        );
+        throw FormatException('FTP server did not confirm QUIT with 221 (received ${reply.code}).');
       }
     } finally {
       await close();
@@ -146,10 +122,7 @@ class FtpControlChannel {
     while (_pendingLines.isEmpty) {
       final hasChunk = await _chunks.moveNext().timeout(
         timeout,
-        onTimeout: () => throw TimeoutException(
-          'Timed out waiting for FTP control reply.',
-          timeout,
-        ),
+        onTimeout: () => throw TimeoutException('Timed out waiting for FTP control reply.', timeout),
       );
       if (!hasChunk) {
         _buffer.finish();
