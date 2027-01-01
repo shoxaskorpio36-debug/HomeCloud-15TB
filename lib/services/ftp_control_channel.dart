@@ -20,17 +20,35 @@ class FtpControlChannel {
   final List<String> _pendingLines = <String>[];
   bool _closed = false;
   Future<void> _transactionTail = Future<void>.value();
+  late final FtpReply greeting;
 
   static Future<FtpControlChannel> connect(
     String host,
     int port, {
     Duration timeout = const Duration(seconds: 10),
+    Duration greetingTimeout = const Duration(seconds: 10),
   }) async {
     if (host.trim().isEmpty || port < 1 || port > 65535) {
       throw ArgumentError('Invalid FTP control endpoint.');
     }
     final socket = await Socket.connect(host, port, timeout: timeout);
-    return FtpControlChannel._(socket);
+    final channel = FtpControlChannel._(socket);
+    try {
+      var reply = await channel.readReply(timeout: greetingTimeout);
+      if (reply.code == 120) {
+        reply = await channel.readReply(timeout: greetingTimeout);
+      }
+      if (reply.code != 220) {
+        throw FormatException(
+          'FTP server did not send a 220 greeting (received ${reply.code}).',
+        );
+      }
+      channel.greeting = reply;
+      return channel;
+    } catch (_) {
+      await channel.close();
+      rethrow;
+    }
   }
 
   /// Writes one command. CR/LF and other control characters are forbidden.
@@ -57,8 +75,7 @@ class FtpControlChannel {
       final lines = <String>[];
       final first = await _nextLine(timeout);
       lines.add(first);
-      if (first.length < 4 ||
-          !RegExp(r'^\d{3}[- ]').hasMatch(first)) {
+      if (first.length < 4 || !RegExp(r'^\d{3}[- ]').hasMatch(first)) {
         throw const FormatException('Malformed FTP reply status line.');
       }
       final code = first.substring(0, 3);
@@ -85,9 +102,8 @@ class FtpControlChannel {
   /// Sends a command and reads its reply as one serialized transaction.
   ///
   /// Concurrent calls are queued so replies cannot be consumed by the wrong
-  /// caller. Consume the server's initial 220 greeting with [readReply] before
-  /// issuing the first command. Do not mix this method with direct
-  /// [sendCommand]/[readReply] calls on the same connection.
+  /// caller. The initial server greeting is consumed by [connect]. Do not mix
+  /// this method with direct [sendCommand]/[readReply] calls on one connection.
   Future<FtpReply> sendCommandAndReadReply(
     String command, {
     Duration timeout = const Duration(seconds: 30),
