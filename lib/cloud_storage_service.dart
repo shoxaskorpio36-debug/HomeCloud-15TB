@@ -688,12 +688,12 @@ class CloudStorageService {
       ).timeout(const Duration(minutes: 30));
       if (upload.bytes != size) {
         throw StateError(
-          'Размер FTP-отправки не совпадает: ожидалось $size байт, отправлено ${upload.bytes} байт.',
+          'Размер FTP-отправки не совпадает: ожидалось $size байт, отправлено \${upload.bytes} байт.',
         );
       }
 
       verificationFile = File(
-        '${Directory.systemTemp.path}/homecloud-ftp-verify-${DateTime.now().microsecondsSinceEpoch}.part',
+        '\${Directory.systemTemp.path}/homecloud-ftp-verify-\${DateTime.now().microsecondsSinceEpoch}.part',
       );
       final sink = verificationFile.openWrite(mode: FileMode.writeOnly);
       final verifiedBytes = await session.download(

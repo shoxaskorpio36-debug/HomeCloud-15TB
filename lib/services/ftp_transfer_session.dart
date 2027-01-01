@@ -197,9 +197,10 @@ class FtpTransferSession {
         );
       }
     }
-    return slash < 0 || requestedDirectory.isEmpty || requestedDirectory == '.'
-        ? name
-        : '$requestedDirectory/$name';
+    if (requestedDirectory.isEmpty || requestedDirectory == '.') {
+      return name;
+    }
+    return slash < 0 ? '$requestedDirectory/$name' : '$requestedDirectory/$name';
   }
 
   /// Uploads [source] to one remote path using EPSV + STOR.

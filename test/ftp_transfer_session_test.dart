@@ -164,15 +164,15 @@ void main() {
       );
 
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||\${passive.port}|)\\r\\n'));
       await peer.flush();
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'STOU /uploads');
-      peer.add(utf8.encode('150 FILE: unique-0001.bin\r\n'));
+      peer.add(utf8.encode('150 FILE: unique-0001.bin\\r\\n'));
       await peer.flush();
       final received = await dataPeer.fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
       expect(received, payload);
-      peer.add(utf8.encode('226 Transfer complete\r\n'));
+      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
       await peer.flush();
 
       final result = await future;
@@ -197,11 +197,11 @@ void main() {
         source: Stream<List<int>>.empty(),
       );
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||\${passive.port}|)\\r\\n'));
       await peer.flush();
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'STOU /uploads');
-      peer.add(utf8.encode('150 Opening unique data connection\r\n'));
+      peer.add(utf8.encode('150 Opening unique data connection\\r\\n'));
       await peer.flush();
       await expectLater(future, throwsFormatException);
       expect(() => control.sendCommand('NOOP'), throwsStateError);
