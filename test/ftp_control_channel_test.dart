@@ -22,6 +22,44 @@ Future<(ServerSocket, FtpControlChannel, Socket)> _pair({String greeting = '220 
 
 void main() {
   group('FtpControlChannel', () {
+    test('QUIT receives 221 and closes the channel', () async {
+      final (server, channel, remote) = await _pair();
+      final reader = StreamIterator<List<int>>(remote);
+      final quitting = channel.quit();
+      expect(await reader.moveNext(), isTrue);
+      expect(utf8.decode(reader.current), 'QUIT\\r\\n');
+      remote.add(utf8.encode('221 Goodbye\\r\\n'));
+      await remote.flush();
+      await quitting;
+      await expectLater(channel.sendCommand('NOOP'), throwsStateError);
+      await reader.cancel();
+      remote.destroy();
+      await server.close();
+    });
+
+    test('QUIT rejects unexpected reply but still closes the channel', () async {
+      final (server, channel, remote) = await _pair();
+      final quitting = channel.quit();
+      remote.add(utf8.encode('500 QUIT unavailable\\r\\n'));
+      await remote.flush();
+      await expectLater(quitting, throwsFormatException);
+      await expectLater(channel.sendCommand('NOOP'), throwsStateError);
+      remote.destroy();
+      await server.close();
+    });
+
+    test('QUIT timeout still closes the channel', () async {
+      final (server, channel, remote) = await _pair();
+      await expectLater(
+        channel.quit(timeout: const Duration(milliseconds: 20)),
+        throwsA(isA<TimeoutException>()),
+      );
+      await expectLater(channel.sendCommand('NOOP'), throwsStateError);
+      remote.destroy();
+      await server.close();
+    });
+
+
     test('connect consumes and exposes a normal 220 greeting', () async {
       final (server, channel, remote) = await _pair();
       expect(channel.greeting.code, 220);

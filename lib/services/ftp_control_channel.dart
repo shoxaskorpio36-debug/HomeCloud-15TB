@@ -123,6 +123,25 @@ class FtpControlChannel {
     }();
   }
 
+  /// Gracefully ends the FTP session and always closes the control socket.
+  ///
+  /// The server must acknowledge QUIT with 221. Any other reply is treated as
+  /// a protocol error; the socket is still closed in all cases.
+  Future<void> quit({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    try {
+      final reply = await sendCommandAndReadReply('QUIT', timeout: timeout);
+      if (reply.code != 221) {
+        throw FormatException(
+          'FTP server did not confirm QUIT with 221 (received ${reply.code}).',
+        );
+      }
+    } finally {
+      await close();
+    }
+  }
+
   Future<String> _nextLine(Duration timeout) async {
     while (_pendingLines.isEmpty) {
       final hasChunk = await _chunks.moveNext().timeout(
