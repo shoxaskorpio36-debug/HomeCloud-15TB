@@ -94,4 +94,110 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  test('CloudStorageService uploads FTP files with STOU and verifies remote SHA-256', () async {
+    final controlServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final tempDir = await Directory.systemTemp.createTemp('homecloud-ftp-upload-');
+    final payload = List<int>.generate(4097, (index) => (index * 7) % 253);
+    final source = File('${tempDir.path}/source.bin');
+    await source.writeAsBytes(payload);
+    final commands = <String>[];
+    final serverDone = Completer<void>();
+    ServerSocket? passiveServer;
+    var transferCount = 0;
+
+    controlServer.listen((controlSocket) async {
+      try {
+        controlSocket.write('220 HomeCloud test FTP ready\\r\\n');
+        await controlSocket.flush();
+
+        await for (final command in utf8.decoder
+            .bind(controlSocket)
+            .transform(const LineSplitter())) {
+          commands.add(command);
+          if (command.startsWith('USER ')) {
+            controlSocket.write('331 Password required\\r\\n');
+          } else if (command.startsWith('PASS ')) {
+            controlSocket.write('230 Login successful\\r\\n');
+          } else if (command == 'EPSV') {
+            transferCount++;
+            passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            controlSocket.write(
+              '229 Entering Extended Passive Mode (|||${passiveServer!.port}|)\\r\\n',
+            );
+          } else if (command == 'STOU /share/inbox') {
+            controlSocket.write('150 FILE: /share/inbox/generated.bin\\r\\n');
+            await controlSocket.flush();
+            final dataSocket = await passiveServer!.first.timeout(
+              const Duration(seconds: 5),
+            );
+            final received = <int>[];
+            await for (final chunk in dataSocket) {
+              received.addAll(chunk);
+            }
+            expect(received, payload);
+            await passiveServer!.close();
+            controlSocket.write('226 Transfer complete\\r\\n');
+          } else if (command == 'RETR /share/inbox/generated.bin') {
+            controlSocket.write('150 Opening data connection\\r\\n');
+            await controlSocket.flush();
+            final dataSocket = await passiveServer!.first.timeout(
+              const Duration(seconds: 5),
+            );
+            dataSocket.add(payload);
+            await dataSocket.flush();
+            await dataSocket.close();
+            await passiveServer!.close();
+            controlSocket.write('226 Transfer complete\\r\\n');
+          } else if (command == 'QUIT') {
+            controlSocket.write('221 Goodbye\\r\\n');
+            await controlSocket.flush();
+            break;
+          } else {
+            controlSocket.write('502 Command not implemented\\r\\n');
+          }
+          await controlSocket.flush();
+        }
+        await controlSocket.close();
+        if (!serverDone.isCompleted) serverDone.complete();
+      } catch (error, stack) {
+        if (!serverDone.isCompleted) serverDone.completeError(error, stack);
+        controlSocket.destroy();
+      } finally {
+        await passiveServer?.close();
+      }
+    });
+
+    try {
+      final progress = <(int, int)>[];
+      final remotePath = await CloudStorageService().uploadUniqueFile(
+        CloudConnection(
+          protocol: CloudProtocol.ftp,
+          host: InternetAddress.loopbackIPv4.address,
+          port: controlServer.port,
+          username: 'home-user',
+          password: 'secret',
+          path: '/share',
+        ),
+        localFile: source,
+        remoteDirectory: 'inbox',
+        onProgress: (sent, total) => progress.add((sent, total)),
+      );
+
+      expect(remotePath, '/share/inbox/generated.bin');
+      expect(commands, contains('USER home-user'));
+      expect(commands, contains('PASS secret'));
+      expect(commands, contains('STOU /share/inbox'));
+      expect(commands, contains('RETR /share/inbox/generated.bin'));
+      expect(commands.last, 'QUIT');
+      expect(transferCount, 2);
+      expect(progress, [(payload.length, payload.length)]);
+      await serverDone.future.timeout(const Duration(seconds: 5));
+    } finally {
+      await passiveServer?.close();
+      await controlServer.close();
+      await tempDir.delete(recursive: true);
+    }
+  });
+
 }
