@@ -94,7 +94,9 @@ void main() {
     });
 
 
-    test('connects, authenticates, then downloads on the same control session', () async {
+    test(
+      'connects, authenticates, then downloads on the same control session',
+      () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final acceptedControl = server.first;
       final connecting = FtpTransferSession.connectAuthenticated(
@@ -104,15 +106,15 @@ void main() {
         password: 'secret-value',
       );
       final peer = await acceptedControl;
-      peer.add(utf8.encode('220 Ready\\r\\n'));
+      peer.add(utf8.encode('220 Ready\r\n'));
       await peer.flush();
       final reader = StreamIterator<List<int>>(peer);
 
       expect(await _readCommand(reader), 'USER home-user');
-      peer.add(utf8.encode('331 Password required\\r\\n'));
+      peer.add(utf8.encode('331 Password required\r\n'));
       await peer.flush();
       expect(await _readCommand(reader), 'PASS secret-value');
-      peer.add(utf8.encode('230 Logged in\\r\\n'));
+      peer.add(utf8.encode('230 Logged in\r\n'));
       await peer.flush();
 
       final session = await connecting;
@@ -122,16 +124,16 @@ void main() {
       final download = session.download('/after-login.bin', file.openWrite(), closeSink: true);
 
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
       await peer.flush();
       final dataPeer = await acceptedData;
       expect(await _readCommand(reader), 'RETR /after-login.bin');
-      peer.add(utf8.encode('150 Opening data connection\\r\\n'));
+      peer.add(utf8.encode('150 Opening data connection\r\n'));
       await peer.flush();
       dataPeer.add([7, 8, 9]);
       await dataPeer.flush();
       await dataPeer.close();
-      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
+      peer.add(utf8.encode('226 Transfer complete\r\n'));
       await peer.flush();
 
       expect(await download, 3);
