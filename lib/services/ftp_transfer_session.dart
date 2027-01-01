@@ -96,7 +96,8 @@ class FtpTransferSession {
       }
 
       final transferred = await runData(data);
-      data = null; // pipeTo/pipeFrom owns and closes the data channel.
+      await data.close();
+      data = null;
       final completion = await control.readReply(timeout: replyTimeout);
       if (completion.code != 226 && completion.code != 250) {
         throw FormatException(
