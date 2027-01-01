@@ -131,14 +131,18 @@ void main() {
         ),
       );
       final remote = await accepted;
+      final firstSink = File('${Directory.systemTemp.path}/ftp-invalid-limit-a').openWrite();
       await expectLater(
-        channel.pipeTo(File('${Directory.systemTemp.path}/unused').openWrite(), maxBytes: -1),
+        channel.pipeTo(firstSink, maxBytes: -1),
         throwsArgumentError,
       );
+      await firstSink.close();
+      final secondSink = File('${Directory.systemTemp.path}/ftp-invalid-limit-b').openWrite();
       await expectLater(
-        channel.pipeTo(File('${Directory.systemTemp.path}/unused').openWrite(), idleTimeout: Duration.zero),
+        channel.pipeTo(secondSink, idleTimeout: Duration.zero),
         throwsArgumentError,
       );
+      await secondSink.close();
       await channel.close();
       remote.destroy();
       await server.close();
