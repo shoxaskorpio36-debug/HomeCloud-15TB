@@ -106,6 +106,9 @@ void main() {
         password: 'secret-value',
       );
       final peer = await acceptedControl;
+      // Let the client finish Socket.connect and attach its single reader
+      // before the server emits the greeting in this loopback test.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       peer.add(utf8.encode('220 Ready\r\n'));
       await peer.flush();
       final reader = StreamIterator<List<int>>(peer);
