@@ -331,4 +331,40 @@ void main() {
       await server.close();
     });
 
+
+    test('closes control channel when STOU final completion is rejected', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.uploadUnique(
+        directory: '/uploads',
+        source: Stream<List<int>>.value([1, 2, 3]),
+      );
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'STOU /uploads');
+      peer.add(utf8.encode('150 FILE: /uploads/failed.bin\\r\\n'));
+      await peer.flush();
+
+      final received = await dataPeer.fold<List<int>>(
+        <int>[],
+        (all, chunk) => all..addAll(chunk),
+      );
+      expect(received, [1, 2, 3]);
+      peer.add(utf8.encode('550 Upload rejected\\r\\n'));
+      await peer.flush();
+
+      await expectLater(future, throwsFormatException);
+      expect(() => control.sendCommand('NOOP'), throwsStateError);
+      await reader.cancel();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
 }
