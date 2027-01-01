@@ -93,6 +93,58 @@ void main() {
       await controlServer.close();
     });
 
+
+    test('connects, authenticates, then downloads on the same control session', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final acceptedControl = server.first;
+      final connecting = FtpTransferSession.connectAuthenticated(
+        host: InternetAddress.loopbackIPv4.address,
+        port: server.port,
+        username: 'home-user',
+        password: 'secret-value',
+      );
+      final peer = await acceptedControl;
+      peer.add(utf8.encode('220 Ready\\r\\n'));
+      await peer.flush();
+      final reader = StreamIterator<List<int>>(peer);
+
+      expect(await _readCommand(reader), 'USER home-user');
+      peer.add(utf8.encode('331 Password required\\r\\n'));
+      await peer.flush();
+      expect(await _readCommand(reader), 'PASS secret-value');
+      peer.add(utf8.encode('230 Logged in\\r\\n'));
+      await peer.flush();
+
+      final session = await connecting;
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final acceptedData = passive.first;
+      final file = File('${Directory.systemTemp.path}/ftp-auth-retr-${DateTime.now().microsecondsSinceEpoch}.bin');
+      final download = session.download('/after-login.bin', file.openWrite(), closeSink: true);
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      await peer.flush();
+      final dataPeer = await acceptedData;
+      expect(await _readCommand(reader), 'RETR /after-login.bin');
+      peer.add(utf8.encode('150 Opening data connection\\r\\n'));
+      await peer.flush();
+      dataPeer.add([7, 8, 9]);
+      await dataPeer.flush();
+      await dataPeer.close();
+      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
+      await peer.flush();
+
+      expect(await download, 3);
+      expect(await file.readAsBytes(), [7, 8, 9]);
+      await file.delete();
+      await reader.cancel();
+      await session.control.close();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
     test('rejects a RETR command without preliminary acceptance', () async {
       final (server, control, peer) = await _controlPair();
       final reader = StreamIterator<List<int>>(peer);

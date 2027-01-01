@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'ftp_authenticator.dart';
 import 'ftp_control_channel.dart';
 import 'ftp_data_channel.dart';
 import 'ftp_protocol_primitives.dart';
@@ -23,6 +24,46 @@ class FtpTransferSession {
   final Duration replyTimeout;
   final Duration dataConnectTimeout;
   final Duration idleTimeout;
+
+  /// Opens plain FTP, authenticates, then returns a ready transfer session.
+  /// Credentials are used only for login and are not retained by this session.
+  static Future<FtpTransferSession> connectAuthenticated({
+    required String host,
+    required int port,
+    required String username,
+    required String password,
+    Duration connectTimeout = const Duration(seconds: 10),
+    Duration greetingTimeout = const Duration(seconds: 10),
+    Duration authenticationTimeout = const Duration(seconds: 30),
+    Duration replyTimeout = const Duration(seconds: 30),
+    Duration dataConnectTimeout = const Duration(seconds: 10),
+    Duration idleTimeout = const Duration(seconds: 30),
+  }) async {
+    final control = await FtpControlChannel.connect(
+      host,
+      port,
+      timeout: connectTimeout,
+      greetingTimeout: greetingTimeout,
+    );
+    try {
+      await FtpAuthenticator.login(
+        control: control,
+        username: username,
+        password: password,
+        timeout: authenticationTimeout,
+      );
+      return FtpTransferSession(
+        control: control,
+        controlHost: host,
+        replyTimeout: replyTimeout,
+        dataConnectTimeout: dataConnectTimeout,
+        idleTimeout: idleTimeout,
+      );
+    } catch (_) {
+      await control.close();
+      rethrow;
+    }
+  }
 
   /// Downloads one remote path into [sink] using EPSV + RETR.
   Future<int> download(
