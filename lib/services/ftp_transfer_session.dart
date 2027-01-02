@@ -107,7 +107,9 @@ class FtpTransferSession {
     if (controlHost.trim().isEmpty || maxBytes < 0 ||
         replyTimeout <= Duration.zero || dataConnectTimeout <= Duration.zero ||
         idleTimeout <= Duration.zero ||
-        requestedDirectory.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        requestedDirectory.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
+        (requestedDirectory != '.' &&
+            requestedDirectory.split('/').any((segment) => segment == '.' || segment == '..'))) {
       throw ArgumentError('Invalid FTP unique upload parameters.');
     }
 
