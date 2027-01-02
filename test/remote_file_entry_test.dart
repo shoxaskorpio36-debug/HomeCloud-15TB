@@ -100,6 +100,24 @@ void main() {
           ['folder-a', 'folder-z', 'Alpha.jpg', 'zeta.jpg']);
     });
 
+    test('sorts by file extension case-insensitively with folders first', () {
+      const entries = [
+        RemoteFileEntry(name: 'zeta.TXT', path: 'zeta.TXT', isDirectory: false),
+        RemoteFileEntry(name: 'Photos', path: 'Photos', isDirectory: true),
+        RemoteFileEntry(name: 'archive.zip', path: 'archive.zip', isDirectory: false),
+        RemoteFileEntry(name: 'README', path: 'README', isDirectory: false),
+        RemoteFileEntry(name: 'alpha.txt', path: 'alpha.txt', isDirectory: false),
+      ];
+
+      final sorted = RemoteFileEntry.sortForFileManager(
+        entries, mode: 'extension',
+      );
+      expect(sorted.map((entry) => entry.name).toList(),
+          ['Photos', 'README', 'archive.zip', 'alpha.txt', 'zeta.TXT']);
+      expect(RemoteFileEntry(name: '.env', path: '.env', isDirectory: false).extension, '');
+      expect(RemoteFileEntry(name: 'README', path: 'README', isDirectory: false).extension, '');
+    });
+
     test('identifies directories', () {
       const entry = RemoteFileEntry(
         name: 'Photos',

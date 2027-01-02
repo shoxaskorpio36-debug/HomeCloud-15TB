@@ -1552,6 +1552,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Expanded(child: Text(_tr(context, 'По типу', 'By type'))),
                     if (sortMode == 'type') Icon(Icons.check_rounded, size: 18, color: palette.primary),
                   ])),
+                  PopupMenuItem(value: 'extension', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По расширению', 'By extension'))),
+                    if (sortMode == 'extension') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
                 ],
               ),
               IconButton(

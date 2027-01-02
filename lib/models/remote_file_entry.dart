@@ -21,6 +21,14 @@ class RemoteFileEntry {
 
   bool get isFile => !isDirectory;
 
+  /// Lowercase extension without the leading dot; empty for extensionless files.
+  String get extension {
+    if (isDirectory) return '';
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0 || dot == name.length - 1) return '';
+    return name.substring(dot + 1).toLowerCase();
+  }
+
   RemoteFileKind get kind {
     if (isDirectory) return RemoteFileKind.other;
     final dot = name.lastIndexOf('.');
@@ -71,6 +79,9 @@ class RemoteFileEntry {
           break;
         case 'type':
           comparison = a.kind.index.compareTo(b.kind.index);
+          break;
+        case 'extension':
+          comparison = a.extension.compareTo(b.extension);
           break;
         default:
           comparison = compareNames(a, b);
