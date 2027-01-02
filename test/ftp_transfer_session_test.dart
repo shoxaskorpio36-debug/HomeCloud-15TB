@@ -412,4 +412,38 @@ void main() {
       await server.close();
     });
 
+
+  test('rejects STOU reply containing multiple candidate filenames', () async {
+    final (server, control, peer) = await _controlPair();
+    final reader = StreamIterator<List<int>>(peer);
+    final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = passive.first;
+    final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+    final future = transfer.uploadUnique(
+      directory: '/uploads',
+      source: Stream<List<int>>.value([1, 2, 3]),
+    );
+
+    expect(await _readCommand(reader), 'EPSV');
+    peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+    await peer.flush();
+    final dataPeer = await accepted;
+    expect(await _readCommand(reader), 'STOU /uploads');
+    peer.add(utf8.encode(
+      '150-Unique file allocation\\r\\n'
+      ' FILE: /uploads/first.bin\\r\\n'
+      ' FILE: /uploads/second.bin\\r\\n'
+      '150 Allocation details complete\\r\\n',
+    ));
+    await peer.flush();
+
+    await expectLater(future, throwsFormatException);
+    expect(() => control.sendCommand('NOOP'), throwsStateError);
+    await reader.cancel();
+    dataPeer.destroy();
+    peer.destroy();
+    await passive.close();
+    await server.close();
+  });
+
 }
