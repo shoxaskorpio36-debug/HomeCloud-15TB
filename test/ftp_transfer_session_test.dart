@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homecloud15tb/services/ftp_control_channel.dart';
+import 'ftp_mlsd_listing_session_test.dart' as mlsd_listing_tests;
 import 'package:homecloud15tb/services/ftp_transfer_session.dart';
 
 Future<(ServerSocket, FtpControlChannel, Socket)> _controlPair() async {
@@ -29,6 +30,7 @@ Future<String> _readCommand(StreamIterator<List<int>> reader) async {
 }
 
 void main() {
+  mlsd_listing_tests.main();
   group('FtpTransferSession', () {
     test('downloads with EPSV RETR and validates final 226', () async {
       final (controlServer, control, peer) = await _controlPair();
