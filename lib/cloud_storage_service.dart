@@ -876,7 +876,12 @@ class CloudStorageService {
         }
         final legacyClient = FTPConnect(
           c.host.trim(), port: c.port, user: c.username, pass: c.password,
-          showLog: false, timeout: 15, securityType: SecurityType.ftp,
+          showLog: false,
+          timeout: 15,
+          securityType: SecurityType.ftp,
+          // MLSD has already been explicitly rejected by this server.
+          // Force the legacy adapter to issue LIST instead of retrying MLSD.
+          listCommand: ListCommand.list,
         );
         try {
           await legacyClient.connect().timeout(const Duration(seconds: 20));

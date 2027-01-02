@@ -438,4 +438,103 @@ void main() {
     }
   });
 
+  test('CloudStorageService falls back to LIST when the FTP server rejects MLSD', () async {
+    final controlServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final commands = <String>[];
+    final serverDone = Completer<void>();
+    final acceptedConnections = <Socket>[];
+    ServerSocket? passiveServer;
+    var controlConnectionCount = 0;
+
+    controlServer.listen((controlSocket) async {
+      final connectionNumber = ++controlConnectionCount;
+      acceptedConnections.add(controlSocket);
+      try {
+        controlSocket.write('220 HomeCloud test FTP ready\r\n');
+        await controlSocket.flush();
+        await for (final command in utf8.decoder
+            .bind(controlSocket)
+            .transform(const LineSplitter())) {
+          commands.add(command);
+          if (command.startsWith('USER ')) {
+            controlSocket.write('331 Password required\r\n');
+          } else if (command.startsWith('PASS ')) {
+            controlSocket.write('230 Login successful\r\n');
+          } else if (command == 'EPSV') {
+            await passiveServer?.close();
+            passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            controlSocket.write('229 Entering Extended Passive Mode (|||${passiveServer!.port}|)\r\n');
+          } else if (command == 'PASV') {
+            await passiveServer?.close();
+            passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            final port = passiveServer!.port;
+            controlSocket.write('227 Entering Passive Mode (127,0,0,1,${port >> 8},${port & 255})\r\n');
+          } else if (connectionNumber == 1 && command == 'MLSD /share/docs') {
+            controlSocket.write('500 MLSD is not supported\r\n');
+          } else if (connectionNumber == 2 && command.startsWith('LIST')) {
+            controlSocket.write('150 Opening LIST data connection\r\n');
+            await controlSocket.flush();
+            final dataSocket = await passiveServer!.first.timeout(const Duration(seconds: 5));
+            dataSocket.add(utf8.encode(
+              '-rw-r--r-- 1 owner group 12 Jan 02 03:04 report.txt\r\n'
+              'drwxr-xr-x 2 owner group 0 Jan 02 03:04 folder\r\n',
+            ));
+            await dataSocket.flush();
+            await dataSocket.close();
+            await passiveServer!.close();
+            controlSocket.write('226 LIST complete\r\n');
+          } else if (command.startsWith('TYPE ')) {
+            controlSocket.write('200 Transfer type accepted\r\n');
+          } else if (command == 'PWD') {
+            controlSocket.write('257 "/share/docs" is current directory\r\n');
+          } else if (command.startsWith('CWD ')) {
+            controlSocket.write('250 Directory changed\r\n');
+          } else if (command == 'QUIT') {
+            controlSocket.write('221 Goodbye\r\n');
+            await controlSocket.flush();
+            break;
+          } else {
+            controlSocket.write('502 Command not implemented\r\n');
+          }
+          await controlSocket.flush();
+        }
+        await controlSocket.close();
+        if (connectionNumber == 2 && !serverDone.isCompleted) serverDone.complete();
+      } catch (error, stack) {
+        if (!serverDone.isCompleted) serverDone.completeError(error, stack);
+        controlSocket.destroy();
+      } finally {
+        await passiveServer?.close();
+      }
+    });
+
+    try {
+      final entries = await CloudStorageService().listDirectory(
+        CloudConnection(
+          protocol: CloudProtocol.ftp,
+          host: InternetAddress.loopbackIPv4.address,
+          port: controlServer.port,
+          username: 'home-user',
+          password: 'secret',
+          path: '/share',
+        ),
+        directory: 'docs',
+      );
+
+      expect(controlConnectionCount, 2);
+      expect(commands, contains('MLSD /share/docs'));
+      expect(commands, contains('LIST /share/docs'));
+      expect(commands.where((command) => command.startsWith('MLSD')).length, 1);
+      expect(entries, hasLength(2));
+      expect(entries.map((entry) => entry.name), containsAll(['report.txt', 'folder']));
+      expect(entries.firstWhere((entry) => entry.name == 'report.txt').sizeBytes, 12);
+      await serverDone.future.timeout(const Duration(seconds: 5));
+    } finally {
+      for (final socket in acceptedConnections) {
+        socket.destroy();
+      }
+      await passiveServer?.close();
+      await controlServer.close();
+    }
+  });
 }
