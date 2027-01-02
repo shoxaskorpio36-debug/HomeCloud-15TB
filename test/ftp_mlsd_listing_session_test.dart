@@ -70,7 +70,7 @@ void main() {
       final future = FtpMlsdListingSession.list(
         control: control,
         controlHost: '127.0.0.1',
-        directory: '.',
+        directory: '',
       );
       expect(await _readCommand(reader), 'EPSV');
       peer.add(utf8.encode('502 EPSV unsupported\r\n'));
