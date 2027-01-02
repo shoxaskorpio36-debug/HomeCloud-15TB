@@ -115,19 +115,7 @@ class FtpTransferSession {
 
     FtpDataChannel? data;
     try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
+      data = await _openPassiveDataChannel();
 
       final command = requestedDirectory.isEmpty || requestedDirectory == '.'
           ? 'STOU'
@@ -236,19 +224,7 @@ class FtpTransferSession {
 
     FtpDataChannel? data;
     try {
-      final epsv = await _commandReply('EPSV');
-      if (epsv.code != 229) {
-        throw FormatException('FTP EPSV was not accepted (received ${epsv.code}).');
-      }
-      final endpoint = FtpPassiveEndpoint.parseEpsv(
-        epsv.lines.single,
-        controlHost: controlHost,
-      );
-      data = await FtpDataChannel.connectPassive(
-        controlHost: controlHost,
-        endpoint: endpoint,
-        timeout: dataConnectTimeout,
-      );
+      data = await _openPassiveDataChannel();
 
       await control.sendCommand('$command $path');
       final preliminary = await control.readReply(timeout: replyTimeout);
@@ -276,6 +252,40 @@ class FtpTransferSession {
       rethrow;
     }
   });
+
+  /// Prefers EPSV, falling back to PASV only when the server explicitly
+  /// reports that EPSV is unsupported. PASV's advertised address is ignored;
+  /// the data socket always connects to the authenticated control host.
+  Future<FtpDataChannel> _openPassiveDataChannel() async {
+    final epsv = await _commandReply('EPSV');
+    late final FtpPassiveEndpoint endpoint;
+    if (epsv.code == 229) {
+      endpoint = FtpPassiveEndpoint.parseEpsv(
+        epsv.lines.single,
+        controlHost: controlHost,
+      );
+    } else if (const {500, 501, 502, 504, 522}.contains(epsv.code)) {
+      final pasv = await _commandReply('PASV');
+      if (pasv.code != 227) {
+        throw FormatException(
+          'FTP PASV was not accepted (received ${pasv.code}).',
+        );
+      }
+      endpoint = FtpPassiveEndpoint.parsePasv(
+        pasv.lines.single,
+        controlHost: controlHost,
+      );
+    } else {
+      throw FormatException(
+        'FTP EPSV failed unexpectedly (received ${epsv.code}); PASV fallback was not attempted.',
+      );
+    }
+    return FtpDataChannel.connectPassive(
+      controlHost: controlHost,
+      endpoint: endpoint,
+      timeout: dataConnectTimeout,
+    );
+  }
 
   Future<FtpReply> _commandReply(String command) async {
     await control.sendCommand(command);

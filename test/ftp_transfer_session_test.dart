@@ -63,6 +63,48 @@ void main() {
       await controlServer.close();
     });
 
+    test('falls back to PASV when the server does not support EPSV', () async {
+      final (controlServer, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final file = File('${Directory.systemTemp.path}/ftp-pasv-${DateTime.now().microsecondsSinceEpoch}.bin');
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+      final future = transfer.download('/legacy.bin', file.openWrite(), closeSink: true);
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('502 EPSV is not implemented\\r\\n'));
+      await peer.flush();
+
+      expect(await _readCommand(reader), 'PASV');
+      final portHigh = passive.port ~/ 256;
+      final portLow = passive.port % 256;
+      peer.add(utf8.encode(
+        '227 Entering Passive Mode (10,0,0,99,$portHigh,$portLow)\\r\\n',
+      ));
+      await peer.flush();
+
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'RETR /legacy.bin');
+      peer.add(utf8.encode('150 Opening data connection\\r\\n'));
+      await peer.flush();
+      dataPeer.add([5, 4, 3, 2, 1]);
+      await dataPeer.flush();
+      await dataPeer.close();
+      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
+      await peer.flush();
+
+      expect(await future, 5);
+      expect(await file.readAsBytes(), [5, 4, 3, 2, 1]);
+      await file.delete();
+      dataPeer.destroy();
+      await reader.cancel();
+      await control.close();
+      peer.destroy();
+      await passive.close();
+      await controlServer.close();
+    });
+
     test('uploads with EPSV STOR and validates final 250', () async {
       final (controlServer, control, peer) = await _controlPair();
       final reader = StreamIterator<List<int>>(peer);
