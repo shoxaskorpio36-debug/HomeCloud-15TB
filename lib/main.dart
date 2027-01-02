@@ -806,6 +806,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   String searchQuery = '';
   String sortMode = 'name';
   bool sortDescending = false;
+  bool showHiddenEntries = false;
   bool loading = false;
   String? error;
   String? downloadingPath;
@@ -1390,9 +1391,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
           );
     final canUpload = capabilities.safeNewFileUpload;
     final normalizedSearch = searchQuery.trim().toLowerCase();
+    final entriesWithVisibility = RemoteFileEntry.filterHidden(
+      entries, showHidden: showHiddenEntries,
+    );
     final filteredEntries = normalizedSearch.isEmpty
-        ? entries
-        : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch));
+        ? entriesWithVisibility
+        : entriesWithVisibility.where(
+            (entry) => entry.name.toLowerCase().contains(normalizedSearch),
+          );
     final visibleEntries = RemoteFileEntry.sortForFileManager(
       filteredEntries, mode: sortMode, descending: sortDescending,
     );
@@ -1547,6 +1553,20 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     if (sortMode == 'type') Icon(Icons.check_rounded, size: 18, color: palette.primary),
                   ])),
                 ],
+              ),
+              IconButton(
+                tooltip: showHiddenEntries
+                    ? _tr(context, 'Скрыть скрытые файлы', 'Hide hidden files')
+                    : _tr(context, 'Показать скрытые файлы', 'Show hidden files'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(
+                  () => showHiddenEntries = !showHiddenEntries,
+                ),
+                icon: Icon(
+                  showHiddenEntries ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                  color: palette.primary,
+                  size: 18,
+                ),
               ),
               IconButton(
                 tooltip: sortDescending
