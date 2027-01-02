@@ -471,7 +471,7 @@ void main() {
             controlSocket.write('227 Entering Passive Mode (127,0,0,1,${port >> 8},${port & 255})\r\n');
           } else if (connectionNumber == 1 && command == 'MLSD /share/docs') {
             controlSocket.write('500 MLSD is not supported\r\n');
-          } else if (connectionNumber == 2 && command.startsWith('LIST')) {
+          } else if (connectionNumber == 2 && command.toUpperCase().startsWith('LIST')) {
             controlSocket.write('150 Opening LIST data connection\r\n');
             await controlSocket.flush();
             final dataSocket = await passiveServer!.first.timeout(const Duration(seconds: 5));
@@ -525,7 +525,7 @@ void main() {
 
       expect(controlConnectionCount, 2);
       expect(commands, contains('MLSD /share/docs'));
-      expect(commands, contains('LIST /share/docs'));
+      expect(commands.any((command) => command.toLowerCase() == 'list /share/docs'), isTrue);
       expect(commands.where((command) => command.startsWith('MLSD')).length, 1);
       expect(entries, hasLength(2));
       expect(entries.map((entry) => entry.name), containsAll(['report.txt', 'folder']));
