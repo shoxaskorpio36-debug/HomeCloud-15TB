@@ -129,6 +129,38 @@ void main() {
       await server.close();
     });
 
+    test('preserves significant leading and trailing spaces in directory paths', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final future = FtpMlsdListingSession.list(
+        control: control,
+        controlHost: '127.0.0.1',
+        directory: '/docs/ spaced folder ',
+      );
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||' +
+          passive.port.toString() + '|)\\r\\n'));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'MLSD /docs/ spaced folder ');
+      peer.add(utf8.encode('150 Opening MLSD data connection\\r\\n'));
+      await peer.flush();
+      dataPeer.add(utf8.encode('type=file;size=1;file.txt\\r\\n'));
+      await dataPeer.flush();
+      await dataPeer.close();
+      peer.add(utf8.encode('226 MLSD complete\\r\\n'));
+      await peer.flush();
+      expect(await future, 'type=file;size=1;file.txt\\r\\n');
+      await reader.cancel();
+      await control.close();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
     test('rejects traversal and command injection before network activity', () async {
       final (server, control, peer) = await _controlPair();
       await expectLater(

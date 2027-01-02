@@ -28,7 +28,7 @@ class FtpMlsdListingSession {
     Duration idleTimeout = const Duration(seconds: 30),
     int maxBytes = 4 * 1024 * 1024,
   }) => control.withTransaction(() async {
-    final requested = directory.trim().replaceAll(String.fromCharCode(92), '/');
+    final requested = directory.replaceAll(String.fromCharCode(92), '/');
     final normalized = requested.replaceAll(RegExp(r'/+$'), '');
     if (controlHost.trim().isEmpty ||
         replyTimeout <= Duration.zero ||
