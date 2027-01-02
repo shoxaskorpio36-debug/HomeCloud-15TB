@@ -84,6 +84,18 @@ class RemoteFileEntry {
     return List<RemoteFileEntry>.unmodifiable(sorted);
   }
 
+  /// Hides dot-prefixed entries by default, matching common Unix file-manager
+  /// behavior. The returned list is immutable and source order is preserved.
+  static List<RemoteFileEntry> filterHidden(
+    Iterable<RemoteFileEntry> entries, {
+    bool showHidden = false,
+  }) {
+    final visible = showHidden
+        ? entries.toList()
+        : entries.where((entry) => !entry.name.startsWith('.')).toList();
+    return List<RemoteFileEntry>.unmodifiable(visible);
+  }
+
   /// Backward-compatible default ordering for cache snapshots.
   static List<RemoteFileEntry> sortForDisplay(
     Iterable<RemoteFileEntry> entries,

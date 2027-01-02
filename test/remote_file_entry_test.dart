@@ -108,6 +108,23 @@ void main() {
       );
       expect(entry.isFile, isFalse);
     });
+    test('filters dot-prefixed hidden files and folders unless requested', () {
+      const entries = [
+        RemoteFileEntry(name: '.private', path: '.private', isDirectory: true),
+        RemoteFileEntry(name: '.env', path: '.env', isDirectory: false),
+        RemoteFileEntry(name: 'Documents', path: 'Documents', isDirectory: true),
+        RemoteFileEntry(name: 'report.pdf', path: 'report.pdf', isDirectory: false),
+      ];
+
+      final visible = RemoteFileEntry.filterHidden(entries);
+      expect(visible.map((entry) => entry.name).toList(),
+          ['Documents', 'report.pdf']);
+      expect(() => visible.add(entries.first), throwsUnsupportedError);
+      expect(RemoteFileEntry.filterHidden(entries, showHidden: true)
+          .map((entry) => entry.name).toList(),
+          ['.private', '.env', 'Documents', 'report.pdf']);
+    });
+
   });
 
   group('RemotePath', () {
