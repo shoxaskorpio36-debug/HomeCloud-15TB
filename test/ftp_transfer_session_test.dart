@@ -425,15 +425,15 @@ void main() {
     );
 
     expect(await _readCommand(reader), 'EPSV');
-    peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+    peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
     await peer.flush();
     final dataPeer = await accepted;
     expect(await _readCommand(reader), 'STOU /uploads');
     peer.add(utf8.encode(
-      '150-Unique file allocation\\r\\n'
-      ' FILE: /uploads/first.bin\\r\\n'
-      ' FILE: /uploads/second.bin\\r\\n'
-      '150 Allocation details complete\\r\\n',
+      '150-Unique file allocation\r\n'
+      ' FILE: /uploads/first.bin\r\n'
+      ' FILE: /uploads/second.bin\r\n'
+      '150 Allocation details complete\r\n',
     ));
     await peer.flush();
 
