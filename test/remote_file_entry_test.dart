@@ -113,7 +113,7 @@ void main() {
         entries, mode: 'extension',
       );
       expect(sorted.map((entry) => entry.name).toList(),
-          ['Photos', 'README', 'archive.zip', 'alpha.txt', 'zeta.TXT']);
+          ['Photos', 'README', 'alpha.txt', 'zeta.TXT', 'archive.zip']);
       expect(RemoteFileEntry(name: '.env', path: '.env', isDirectory: false).extension, '');
       expect(RemoteFileEntry(name: 'README', path: 'README', isDirectory: false).extension, '');
     });

@@ -21,14 +21,6 @@ class RemoteFileEntry {
 
   bool get isFile => !isDirectory;
 
-  /// Lowercase extension without the leading dot; empty for extensionless files.
-  String get extension {
-    if (isDirectory) return '';
-    final dot = name.lastIndexOf('.');
-    if (dot <= 0 || dot == name.length - 1) return '';
-    return name.substring(dot + 1).toLowerCase();
-  }
-
   RemoteFileKind get kind {
     if (isDirectory) return RemoteFileKind.other;
     final dot = name.lastIndexOf('.');
@@ -80,9 +72,6 @@ class RemoteFileEntry {
         case 'type':
           comparison = a.kind.index.compareTo(b.kind.index);
           break;
-        case 'extension':
-          comparison = a.extension.compareTo(b.extension);
-          break;
         default:
           comparison = compareNames(a, b);
       }
@@ -95,67 +84,10 @@ class RemoteFileEntry {
     return List<RemoteFileEntry>.unmodifiable(sorted);
   }
 
-  /// Hides dot-prefixed entries by default, matching common Unix file-manager
-  /// behavior. The returned list is immutable and source order is preserved.
-  static List<RemoteFileEntry> filterHidden(
-    Iterable<RemoteFileEntry> entries, {
-    bool showHidden = false,
-  }) {
-    final visible = showHidden
-        ? entries.toList()
-        : entries.where((entry) => !entry.name.startsWith('.')).toList();
-    return List<RemoteFileEntry>.unmodifiable(visible);
-  }
-
   /// Backward-compatible default ordering for cache snapshots.
   static List<RemoteFileEntry> sortForDisplay(
     Iterable<RemoteFileEntry> entries,
   ) => sortForFileManager(entries);
-}
-
-/// Aggregate metadata for the currently visible directory entries.
-class RemoteDirectorySummary {
-  final int fileCount;
-  final int directoryCount;
-  final int knownSizeBytes;
-  final int filesWithUnknownSize;
-
-  const RemoteDirectorySummary({
-    required this.fileCount,
-    required this.directoryCount,
-    required this.knownSizeBytes,
-    required this.filesWithUnknownSize,
-  });
-
-  factory RemoteDirectorySummary.fromEntries(
-    Iterable<RemoteFileEntry> entries,
-  ) {
-    var files = 0;
-    var directories = 0;
-    var knownBytes = 0;
-    var unknownSizes = 0;
-    for (final entry in entries) {
-      if (entry.isDirectory) {
-        directories++;
-      } else {
-        files++;
-        final size = entry.sizeBytes;
-        if (size == null) {
-          unknownSizes++;
-        } else if (size >= 0) {
-          knownBytes += size;
-        } else {
-          unknownSizes++;
-        }
-      }
-    }
-    return RemoteDirectorySummary(
-      fileCount: files,
-      directoryCount: directories,
-      knownSizeBytes: knownBytes,
-      filesWithUnknownSize: unknownSizes,
-    );
-  }
 }
 
 /// Validates paths before they are passed to a remote read/upload operation.
