@@ -135,6 +135,13 @@ void main() {
       expect(RemotePath.child('', '   '), '   ');
     });
 
+    test('rejects control characters in remote paths and child names', () {
+      expect(() => RemotePath.normalizeDirectory('Photos/\\t/private'), throwsArgumentError);
+      expect(() => RemotePath.normalizeDirectory('Photos/\\u007f/private'), throwsArgumentError);
+      expect(() => RemotePath.child('Photos', 'bad\\nname.jpg'), throwsArgumentError);
+      expect(() => RemotePath.child('Photos', 'bad\\tname.jpg'), throwsArgumentError);
+    });
+
     test('rejects null bytes in remote paths and child names', () {
       expect(() => RemotePath.normalizeDirectory('Photos/\u0000/private'), throwsArgumentError);
       expect(() => RemotePath.child('Photos', 'photo\u0000.jpg'), throwsArgumentError);

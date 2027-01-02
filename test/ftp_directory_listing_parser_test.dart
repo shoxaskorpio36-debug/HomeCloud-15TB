@@ -55,6 +55,14 @@ void main() {
       expect(entries.map((entry) => entry.name), ['good.bin']);
     });
 
+    test('ignores entries whose names contain control characters', () {
+      final entries = FtpDirectoryListingParser.parseMlsd(
+        'type=file;size=1;bad\\tname.txt\\r\\n'
+        'type=file;size=2;valid.txt',
+      );
+      expect(entries.map((entry) => entry.name), ['valid.txt']);
+    });
+
     test('keeps invalid timestamps unknown instead of inventing a date', () {
       final entries = FtpDirectoryListingParser.parseMlsd(
         'type=file;size=4;modify=20260230010203;bad-date.bin\r\n'

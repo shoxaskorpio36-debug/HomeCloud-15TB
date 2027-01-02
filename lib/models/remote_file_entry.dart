@@ -98,7 +98,7 @@ class RemotePath {
   static String normalizeDirectory(String value) {
     final input = value.replaceAll('\\', '/');
     if (input.isEmpty || input == '/') return '';
-    if (input.contains('\u0000')) {
+    if (RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(input)) {
       throw ArgumentError.value(value, 'path', 'Путь содержит недопустимый нулевой символ.');
     }
     if (input.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(input)) {
@@ -115,7 +115,7 @@ class RemotePath {
     final safeDirectory = normalizeDirectory(directory);
     final safeName = name.replaceAll('\\', '/');
     if (safeName.isEmpty || safeName == '.' || safeName == '..' ||
-        safeName.contains('/') || safeName.contains('\u0000')) {
+        safeName.contains('/') || RegExp(r'[\\x00-\\x1F\\x7F]').hasMatch(safeName)) {
       throw ArgumentError.value(name, 'name', 'Недопустимое имя файла или папки.');
     }
     return safeDirectory.isEmpty ? safeName : '$safeDirectory/$safeName';
