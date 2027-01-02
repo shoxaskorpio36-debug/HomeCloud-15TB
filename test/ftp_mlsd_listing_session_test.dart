@@ -141,18 +141,18 @@ void main() {
       );
       expect(await _readCommand(reader), 'EPSV');
       peer.add(utf8.encode('229 Entering Extended Passive Mode (|||' +
-          passive.port.toString() + '|)\\r\\n'));
+          passive.port.toString() + '|)\r\n'));
       await peer.flush();
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'MLSD /docs/ spaced folder ');
-      peer.add(utf8.encode('150 Opening MLSD data connection\\r\\n'));
+      peer.add(utf8.encode('150 Opening MLSD data connection\r\n'));
       await peer.flush();
-      dataPeer.add(utf8.encode('type=file;size=1;file.txt\\r\\n'));
+      dataPeer.add(utf8.encode('type=file;size=1;file.txt\r\n'));
       await dataPeer.flush();
       await dataPeer.close();
-      peer.add(utf8.encode('226 MLSD complete\\r\\n'));
+      peer.add(utf8.encode('226 MLSD complete\r\n'));
       await peer.flush();
-      expect(await future, 'type=file;size=1;file.txt\\r\\n');
+      expect(await future, 'type=file;size=1;file.txt\r\n');
       await reader.cancel();
       await control.close();
       dataPeer.destroy();
