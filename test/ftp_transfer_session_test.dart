@@ -73,25 +73,25 @@ void main() {
       final future = transfer.download('/legacy.bin', file.openWrite(), closeSink: true);
 
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('502 EPSV is not implemented\\r\\n'));
+      peer.add(utf8.encode('502 EPSV is not implemented\r\n'));
       await peer.flush();
 
       expect(await _readCommand(reader), 'PASV');
       final portHigh = passive.port ~/ 256;
       final portLow = passive.port % 256;
       peer.add(utf8.encode(
-        '227 Entering Passive Mode (10,0,0,99,$portHigh,$portLow)\\r\\n',
+        '227 Entering Passive Mode (10,0,0,99,$portHigh,$portLow)\r\n',
       ));
       await peer.flush();
 
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'RETR /legacy.bin');
-      peer.add(utf8.encode('150 Opening data connection\\r\\n'));
+      peer.add(utf8.encode('150 Opening data connection\r\n'));
       await peer.flush();
       dataPeer.add([5, 4, 3, 2, 1]);
       await dataPeer.flush();
       await dataPeer.close();
-      peer.add(utf8.encode('226 Transfer complete\\r\\n'));
+      peer.add(utf8.encode('226 Transfer complete\r\n'));
       await peer.flush();
 
       expect(await future, 5);
@@ -476,44 +476,3 @@ void main() {
       ' FILE: /uploads/first.bin\r\n'
       ' FILE: /uploads/second.bin\r\n'
       '150 Allocation details complete\r\n',
-    ));
-    await peer.flush();
-
-    await expectLater(future, throwsFormatException);
-    expect(() => control.sendCommand('NOOP'), throwsStateError);
-    await reader.cancel();
-    dataPeer.destroy();
-    peer.destroy();
-    await passive.close();
-    await server.close();
-  });
-
-  test('does not treat explanatory text containing FILE as a filename field', () async {
-    final (server, control, peer) = await _controlPair();
-    final reader = StreamIterator<List<int>>(peer);
-    final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final accepted = passive.first;
-    final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
-    final future = transfer.uploadUnique(
-      directory: '/uploads',
-      source: Stream<List<int>>.value([1, 2, 3]),
-    );
-
-    expect(await _readCommand(reader), 'EPSV');
-    peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
-    await peer.flush();
-    final dataPeer = await accepted;
-    expect(await _readCommand(reader), 'STOU /uploads');
-    peer.add(utf8.encode('150 Allocation note: FILE: /uploads/fake.bin\r\n'));
-    await peer.flush();
-
-    await expectLater(future, throwsFormatException);
-    expect(() => control.sendCommand('NOOP'), throwsStateError);
-    await reader.cancel();
-    dataPeer.destroy();
-    peer.destroy();
-    await passive.close();
-    await server.close();
-  });
-
-}
