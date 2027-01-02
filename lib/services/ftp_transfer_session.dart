@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'ftp_authenticator.dart';
 import 'ftp_control_channel.dart';
@@ -12,6 +14,12 @@ class FtpUniqueUploadResult {
 
   final String remotePath;
   final int bytes;
+}
+
+/// The server explicitly rejected MLSD as an unsupported command.
+class FtpMlsdNotSupportedException implements Exception {
+  const FtpMlsdNotSupportedException(this.replyCode);
+  final int replyCode;
 }
 
 /// Plain-FTP passive transfer orchestration.
@@ -192,6 +200,181 @@ class FtpTransferSession {
     }
     return slash < 0 ? '$requestedDirectory/$name' : '$requestedDirectory/$name';
   }
+
+  /// Requests an RFC 3659 MLSD listing on this authenticated control session.
+  ///
+  /// The response is bounded to 4 MiB and decoded as strict UTF-8. Parsing
+  /// and remote-name validation are handled by FtpDirectoryListingParser.
+  /// Only explicit unsupported-command replies preserve the control session.
+  Future<String> listMlsd({String directory = '.'}) =>
+      control.withTransaction(() async {
+    final requestedDirectory = directory.trim()
+        .replaceAll(String.fromCharCode(92), '/')
+        .replaceAll(RegExp(r'/+
+  Future<int> upload(
+    String remotePath,
+    Stream<List<int>> source, {
+    int maxBytes = 1 << 40,
+  }) => _transfer(
+    command: 'STOR',
+    path: remotePath,
+    maxBytes: maxBytes,
+    runData: (data) => data.pipeFrom(
+      source,
+      maxBytes: maxBytes,
+      idleTimeout: idleTimeout,
+    ),
+  );
+
+  Future<int> _transfer({
+    required String command,
+    required String path,
+    required int maxBytes,
+    required Future<int> Function(FtpDataChannel data) runData,
+  }) => control.withTransaction(() async {
+    if (controlHost.trim().isEmpty || path.isEmpty ||
+        path.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
+        maxBytes < 0 || replyTimeout <= Duration.zero ||
+        dataConnectTimeout <= Duration.zero || idleTimeout <= Duration.zero) {
+      throw ArgumentError('Invalid FTP transfer parameters.');
+    }
+
+    FtpDataChannel? data;
+    try {
+      data = await _openPassiveDataChannel();
+
+      await control.sendCommand('$command $path');
+      final preliminary = await control.readReply(timeout: replyTimeout);
+      if (preliminary.code != 125 && preliminary.code != 150) {
+        throw FormatException(
+          'FTP $command was not accepted (received ${preliminary.code}).',
+        );
+      }
+
+      final transferred = await runData(data);
+      await data.close();
+      data = null;
+      final completion = await control.readReply(timeout: replyTimeout);
+      if (completion.code != 226 && completion.code != 250) {
+        throw FormatException(
+          'FTP transfer did not complete successfully (received ${completion.code}).',
+        );
+      }
+      return transferred;
+    } catch (_) {
+      data?.destroy();
+      // After a transfer starts, a missing/failed completion reply makes the
+      // control stream ambiguous. Close rather than risk reusing it unsafely.
+      await control.close();
+      rethrow;
+    }
+  });
+
+  /// Prefers EPSV, falling back to PASV only when the server explicitly
+  /// reports that EPSV is unsupported. PASV's advertised address is ignored;
+  /// the data socket always connects to the authenticated control host.
+  Future<FtpDataChannel> _openPassiveDataChannel() async {
+    final epsv = await _commandReply('EPSV');
+    late final FtpPassiveEndpoint endpoint;
+    if (epsv.code == 229) {
+      endpoint = FtpPassiveEndpoint.parseEpsv(
+        epsv.lines.single,
+        controlHost: controlHost,
+      );
+    } else if (const {500, 501, 502, 504, 522}.contains(epsv.code)) {
+      final pasv = await _commandReply('PASV');
+      if (pasv.code != 227) {
+        throw FormatException(
+          'FTP PASV was not accepted (received ${pasv.code}).',
+        );
+      }
+      endpoint = FtpPassiveEndpoint.parsePasv(
+        pasv.lines.single,
+        controlHost: controlHost,
+      );
+    } else {
+      throw FormatException(
+        'FTP EPSV failed unexpectedly (received ${epsv.code}); PASV fallback was not attempted.',
+      );
+    }
+    return FtpDataChannel.connectPassive(
+      controlHost: controlHost,
+      endpoint: endpoint,
+      timeout: dataConnectTimeout,
+    );
+  }
+
+  Future<FtpReply> _commandReply(String command) async {
+    await control.sendCommand(command);
+    return control.readReply(timeout: replyTimeout);
+  }
+}
+), '');
+    if (controlHost.trim().isEmpty ||
+        replyTimeout <= Duration.zero ||
+        dataConnectTimeout <= Duration.zero ||
+        idleTimeout <= Duration.zero ||
+        requestedDirectory.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f) ||
+        (requestedDirectory != '.' &&
+            requestedDirectory.split('/').any(
+              (segment) => segment == '.' || segment == '..',
+            ))) {
+      throw ArgumentError('Invalid FTP MLSD parameters.');
+    }
+
+    FtpDataChannel? data;
+    try {
+      data = await _openPassiveDataChannel();
+      final command = requestedDirectory.isEmpty || requestedDirectory == '.'
+          ? 'MLSD'
+          : 'MLSD ' + requestedDirectory;
+      await control.sendCommand(command);
+      final preliminary = await control.readReply(timeout: replyTimeout);
+      if (preliminary.code == 500 ||
+          preliminary.code == 501 ||
+          preliminary.code == 502 ||
+          preliminary.code == 504) {
+        data.destroy();
+        data = null;
+        throw FtpMlsdNotSupportedException(preliminary.code);
+      }
+      if (preliminary.code != 125 && preliminary.code != 150) {
+        throw FormatException(
+          'FTP MLSD was not accepted (reply ' +
+              preliminary.code.toString() + ').',
+        );
+      }
+
+      final builder = BytesBuilder(copy: false);
+      const maxListingBytes = 4 * 1024 * 1024;
+      var total = 0;
+      await for (final chunk in data.stream.timeout(idleTimeout)) {
+        if (chunk.length > maxListingBytes - total) {
+          throw const FormatException(
+            'FTP MLSD listing exceeded its byte limit.',
+          );
+        }
+        builder.add(chunk);
+        total += chunk.length;
+      }
+      await data.close();
+      data = null;
+
+      final completion = await control.readReply(timeout: replyTimeout);
+      if (completion.code != 226 && completion.code != 250) {
+        throw FormatException(
+          'FTP MLSD did not complete successfully (reply ' +
+              completion.code.toString() + ').',
+        );
+      }
+      return utf8.decode(builder.takeBytes(), allowMalformed: false);
+    } catch (error) {
+      data?.destroy();
+      if (error is FtpMlsdNotSupportedException) rethrow;
+      await control.close();
+      rethrow;
+    }
+  });
 
   /// Uploads [source] to one remote path using EPSV + STOR.
   Future<int> upload(

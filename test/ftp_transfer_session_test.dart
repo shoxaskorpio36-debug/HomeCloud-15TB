@@ -516,4 +516,98 @@ void main() {
     await server.close();
   });
 
+
+  group('FtpTransferSession.listMlsd', () {
+    test('requests MLSD over EPSV and returns the bounded UTF-8 listing', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(
+        control: control,
+        controlHost: '127.0.0.1',
+      );
+      final future = transfer.listMlsd(directory: '/docs');
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode(
+        '229 Entering Extended Passive Mode (|||' + passive.port.toString() + '|)\r\n',
+      ));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'MLSD /docs');
+      peer.add(utf8.encode('150 Opening MLSD data connection\r\n'));
+      await peer.flush();
+      dataPeer.add(utf8.encode(
+        'type=file;size=3;modify=20270102030405;hello.txt\r\n',
+      ));
+      await dataPeer.flush();
+      await dataPeer.close();
+      peer.add(utf8.encode('226 MLSD complete\r\n'));
+      await peer.flush();
+
+      expect(await future, 'type=file;size=3;modify=20270102030405;hello.txt\r\n');
+      await reader.cancel();
+      await control.close();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
+    test('keeps control session usable when MLSD is explicitly unsupported', () async {
+      final (server, control, peer) = await _controlPair();
+      final reader = StreamIterator<List<int>>(peer);
+      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = passive.first;
+      final transfer = FtpTransferSession(
+        control: control,
+        controlHost: '127.0.0.1',
+      );
+      final future = transfer.listMlsd();
+
+      expect(await _readCommand(reader), 'EPSV');
+      peer.add(utf8.encode(
+        '229 Entering Extended Passive Mode (|||' + passive.port.toString() + '|)\r\n',
+      ));
+      await peer.flush();
+      final dataPeer = await accepted;
+      expect(await _readCommand(reader), 'MLSD');
+      peer.add(utf8.encode('502 MLSD is not implemented\r\n'));
+      await peer.flush();
+
+      await expectLater(
+        future,
+        throwsA(isA<FtpMlsdNotSupportedException>()),
+      );
+      await control.sendCommand('NOOP');
+      expect(await _readCommand(reader), 'NOOP');
+      peer.add(utf8.encode('200 NOOP okay\r\n'));
+      await peer.flush();
+      expect((await control.readReply()).code, 200);
+
+      await reader.cancel();
+      await control.close();
+      dataPeer.destroy();
+      peer.destroy();
+      await passive.close();
+      await server.close();
+    });
+
+    test('rejects traversal before opening a data connection', () async {
+      final (server, control, peer) = await _controlPair();
+      final transfer = FtpTransferSession(
+        control: control,
+        controlHost: '127.0.0.1',
+      );
+      await expectLater(
+        transfer.listMlsd(directory: '/docs/../private'),
+        throwsArgumentError,
+      );
+      await control.close();
+      peer.destroy();
+      await server.close();
+    });
+  });
+
 }
