@@ -446,4 +446,32 @@ void main() {
     await server.close();
   });
 
+  test('does not treat explanatory text containing FILE as a filename field', () async {
+    final (server, control, peer) = await _controlPair();
+    final reader = StreamIterator<List<int>>(peer);
+    final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = passive.first;
+    final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+    final future = transfer.uploadUnique(
+      directory: '/uploads',
+      source: Stream<List<int>>.value([1, 2, 3]),
+    );
+
+    expect(await _readCommand(reader), 'EPSV');
+    peer.add(utf8.encode('229 Entering Extended Passive Mode (|||\u0024{passive.port}|)\\r\\n'));
+    await peer.flush();
+    final dataPeer = await accepted;
+    expect(await _readCommand(reader), 'STOU /uploads');
+    peer.add(utf8.encode('150 Allocation note: FILE: /uploads/fake.bin\\r\\n'));
+    await peer.flush();
+
+    await expectLater(future, throwsFormatException);
+    expect(() => control.sendCommand('NOOP'), throwsStateError);
+    await reader.cancel();
+    dataPeer.destroy();
+    peer.destroy();
+    await passive.close();
+    await server.close();
+  });
+
 }
