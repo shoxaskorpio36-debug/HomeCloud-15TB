@@ -1530,10 +1530,22 @@ class _FileManagerPageState extends State<FileManagerPage> {
                 onSelected: (value) => setState(() => sortMode = value),
                 icon: Icon(Icons.sort_rounded, color: palette.primary, size: 20),
                 itemBuilder: (context) => [
-                  PopupMenuItem(value: 'name', child: Text(_tr(context, 'По имени', 'By name'))),
-                  PopupMenuItem(value: 'size', child: Text(_tr(context, 'По размеру', 'By size'))),
-                  PopupMenuItem(value: 'date', child: Text(_tr(context, 'По дате изменения', 'By modified date'))),
-                  PopupMenuItem(value: 'type', child: Text(_tr(context, 'По типу', 'By type'))),
+                  PopupMenuItem(value: 'name', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По имени', 'By name'))),
+                    if (sortMode == 'name') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
+                  PopupMenuItem(value: 'size', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По размеру', 'By size'))),
+                    if (sortMode == 'size') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
+                  PopupMenuItem(value: 'date', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По дате изменения', 'By modified date'))),
+                    if (sortMode == 'date') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
+                  PopupMenuItem(value: 'type', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По типу', 'By type'))),
+                    if (sortMode == 'type') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
                 ],
               ),
               IconButton(
