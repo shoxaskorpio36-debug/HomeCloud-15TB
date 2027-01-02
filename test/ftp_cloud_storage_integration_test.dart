@@ -48,7 +48,7 @@ void main() {
             await controlSocket.flush();
             break;
           } else {
-            controlSocket.write('502 Command not implemented\r\n');
+            controlSocket.write('502 Command not implemented: $command\r\n');
           }
           await controlSocket.flush();
         }
