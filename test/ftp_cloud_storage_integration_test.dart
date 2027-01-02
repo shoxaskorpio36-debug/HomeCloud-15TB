@@ -229,7 +229,7 @@ void main() {
               const Duration(seconds: 5),
             );
             dataSocket.add(utf8.encode(
-              'type=file;size=12;modify=20270102030405;report.txt\r\n'
+              'type=file;size=12;modify=20270102030405; report.txt\r\n'
               'type=dir; folder\r\n',
             ));
             await dataSocket.flush();

@@ -850,7 +850,6 @@ class CloudStorageService {
           username: c.username,
           password: c.password,
         ).timeout(const Duration(seconds: 30));
-        var useLegacyListing = false;
         try {
           final response = await FtpMlsdListingSession.list(
             control: session.control,
@@ -868,16 +867,12 @@ class CloudStorageService {
           return parsed;
         } on FtpMlsdNotSupportedException {
           // Fall back only when the server explicitly rejects MLSD.
-          useLegacyListing = true;
           await session.control.quit().timeout(const Duration(seconds: 10));
         } catch (_) {
           await session.control.close();
           rethrow;
         } finally {
           await session.control.close();
-        }
-        if (!useLegacyListing) {
-          throw StateError('FTP listing did not complete.');
         }
         final legacyClient = FTPConnect(
           c.host.trim(), port: c.port, user: c.username, pass: c.password,
