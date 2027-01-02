@@ -356,7 +356,7 @@ void main() {
         (all, chunk) => all..addAll(chunk),
       );
       expect(received, [1, 2, 3]);
-      peer.add(utf8.encode('550 Upload rejected\\r\\n'));
+      peer.add(utf8.encode('550 Upload rejected\r\n'));
       await peer.flush();
 
       await expectLater(future, throwsFormatException);
