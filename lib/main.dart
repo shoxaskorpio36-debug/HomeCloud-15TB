@@ -1528,6 +1528,23 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ]))
         else
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Builder(builder: (context) {
+              final summary = RemoteDirectorySummary.fromEntries(visibleEntries);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(spacing: 12, runSpacing: 4, children: [
+                  Text(_tr(context, '${summary.directoryCount} папок', '${summary.directoryCount} folders'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  Text(_tr(context, '${summary.fileCount} файлов', '${summary.fileCount} files'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  Text(_tr(context, 'Известный размер: ${_formatSize(context, summary.knownSizeBytes)}', 'Known size: ${_formatSize(context, summary.knownSizeBytes)}'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  if (summary.filesWithUnknownSize > 0)
+                    Text(_tr(context, 'Размер неизвестен: ${summary.filesWithUnknownSize}', 'Unknown size: ${summary.filesWithUnknownSize}'),
+                      style: TextStyle(color: palette.muted, fontSize: 10)),
+                ]),
+              );
+            }),
             Row(children: [
               Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: TextStyle(color: palette.muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),

@@ -113,6 +113,51 @@ class RemoteFileEntry {
   ) => sortForFileManager(entries);
 }
 
+/// Aggregate metadata for the currently visible directory entries.
+class RemoteDirectorySummary {
+  final int fileCount;
+  final int directoryCount;
+  final int knownSizeBytes;
+  final int filesWithUnknownSize;
+
+  const RemoteDirectorySummary({
+    required this.fileCount,
+    required this.directoryCount,
+    required this.knownSizeBytes,
+    required this.filesWithUnknownSize,
+  });
+
+  factory RemoteDirectorySummary.fromEntries(
+    Iterable<RemoteFileEntry> entries,
+  ) {
+    var files = 0;
+    var directories = 0;
+    var knownBytes = 0;
+    var unknownSizes = 0;
+    for (final entry in entries) {
+      if (entry.isDirectory) {
+        directories++;
+      } else {
+        files++;
+        final size = entry.sizeBytes;
+        if (size == null) {
+          unknownSizes++;
+        } else if (size >= 0) {
+          knownBytes += size;
+        } else {
+          unknownSizes++;
+        }
+      }
+    }
+    return RemoteDirectorySummary(
+      fileCount: files,
+      directoryCount: directories,
+      knownSizeBytes: knownBytes,
+      filesWithUnknownSize: unknownSizes,
+    );
+  }
+}
+
 /// Validates paths before they are passed to a remote read/upload operation.
 /// It never creates, renames, moves, or deletes remote resources.
 class RemotePath {

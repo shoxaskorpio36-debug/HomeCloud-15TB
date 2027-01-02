@@ -118,6 +118,21 @@ void main() {
       expect(RemoteFileEntry(name: 'README', path: 'README', isDirectory: false).extension, '');
     });
 
+    test('summarizes visible files and folders without inventing unknown sizes', () {
+      const entries = [
+        RemoteFileEntry(name: 'Photos', path: 'Photos', isDirectory: true),
+        RemoteFileEntry(name: 'one.bin', path: 'one.bin', isDirectory: false, sizeBytes: 120),
+        RemoteFileEntry(name: 'two.bin', path: 'two.bin', isDirectory: false, sizeBytes: 80),
+        RemoteFileEntry(name: 'unknown.bin', path: 'unknown.bin', isDirectory: false),
+        RemoteFileEntry(name: 'invalid.bin', path: 'invalid.bin', isDirectory: false, sizeBytes: -1),
+      ];
+      final summary = RemoteDirectorySummary.fromEntries(entries);
+      expect(summary.fileCount, 4);
+      expect(summary.directoryCount, 1);
+      expect(summary.knownSizeBytes, 200);
+      expect(summary.filesWithUnknownSize, 2);
+    });
+
     test('identifies directories', () {
       const entry = RemoteFileEntry(
         name: 'Photos',
