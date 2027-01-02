@@ -344,11 +344,11 @@ void main() {
       );
 
       expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\\r\\n'));
+      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||${passive.port}|)\r\n'));
       await peer.flush();
       final dataPeer = await accepted;
       expect(await _readCommand(reader), 'STOU /uploads');
-      peer.add(utf8.encode('150 FILE: /uploads/failed.bin\\r\\n'));
+      peer.add(utf8.encode('150 FILE: /uploads/failed.bin\r\n'));
       await peer.flush();
 
       final received = await dataPeer.fold<List<int>>(
