@@ -483,6 +483,8 @@ void main() {
             await dataSocket.close();
             await passiveServer!.close();
             controlSocket.write('226 LIST complete\r\n');
+          } else if (command == 'SYST') {
+            controlSocket.write('215 UNIX Type: L8\r\n');
           } else if (command.startsWith('TYPE ')) {
             controlSocket.write('200 Transfer type accepted\r\n');
           } else if (command == 'PWD') {
