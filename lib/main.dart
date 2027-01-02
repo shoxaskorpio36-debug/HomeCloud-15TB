@@ -806,6 +806,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
   String searchQuery = '';
   String sortMode = 'name';
   bool sortDescending = false;
+  bool showHiddenEntries = false;
   bool loading = false;
   String? error;
   String? downloadingPath;
@@ -1390,9 +1391,14 @@ class _FileManagerPageState extends State<FileManagerPage> {
           );
     final canUpload = capabilities.safeNewFileUpload;
     final normalizedSearch = searchQuery.trim().toLowerCase();
+    final entriesWithVisibility = RemoteFileEntry.filterHidden(
+      entries, showHidden: showHiddenEntries,
+    );
     final filteredEntries = normalizedSearch.isEmpty
-        ? entries
-        : entries.where((entry) => entry.name.toLowerCase().contains(normalizedSearch));
+        ? entriesWithVisibility
+        : entriesWithVisibility.where(
+            (entry) => entry.name.toLowerCase().contains(normalizedSearch),
+          );
     final visibleEntries = RemoteFileEntry.sortForFileManager(
       filteredEntries, mode: sortMode, descending: sortDescending,
     );
@@ -1522,6 +1528,23 @@ class _FileManagerPageState extends State<FileManagerPage> {
           ]))
         else
           _NeonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Builder(builder: (context) {
+              final summary = RemoteDirectorySummary.fromEntries(visibleEntries);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(spacing: 12, runSpacing: 4, children: [
+                  Text(_tr(context, '${summary.directoryCount} папок', '${summary.directoryCount} folders'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  Text(_tr(context, '${summary.fileCount} файлов', '${summary.fileCount} files'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  Text(_tr(context, 'Известный размер: ${_formatSize(context, summary.knownSizeBytes)}', 'Known size: ${_formatSize(context, summary.knownSizeBytes)}'),
+                    style: TextStyle(color: palette.muted, fontSize: 10)),
+                  if (summary.filesWithUnknownSize > 0)
+                    Text(_tr(context, 'Размер неизвестен: ${summary.filesWithUnknownSize}', 'Unknown size: ${summary.filesWithUnknownSize}'),
+                      style: TextStyle(color: palette.muted, fontSize: 10)),
+                ]),
+              );
+            }),
             Row(children: [
               Text(_tr(context, 'СОДЕРЖИМОЕ ПАПКИ', 'FOLDER CONTENTS'), style: TextStyle(color: palette.muted, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 10)),
               const Spacer(),
@@ -1546,7 +1569,25 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Expanded(child: Text(_tr(context, 'По типу', 'By type'))),
                     if (sortMode == 'type') Icon(Icons.check_rounded, size: 18, color: palette.primary),
                   ])),
+                  PopupMenuItem(value: 'extension', child: Row(children: [
+                    Expanded(child: Text(_tr(context, 'По расширению', 'By extension'))),
+                    if (sortMode == 'extension') Icon(Icons.check_rounded, size: 18, color: palette.primary),
+                  ])),
                 ],
+              ),
+              IconButton(
+                tooltip: showHiddenEntries
+                    ? _tr(context, 'Скрыть скрытые файлы', 'Hide hidden files')
+                    : _tr(context, 'Показать скрытые файлы', 'Show hidden files'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(
+                  () => showHiddenEntries = !showHiddenEntries,
+                ),
+                icon: Icon(
+                  showHiddenEntries ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                  color: palette.primary,
+                  size: 18,
+                ),
               ),
               IconButton(
                 tooltip: sortDescending
