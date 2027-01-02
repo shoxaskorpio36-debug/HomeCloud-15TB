@@ -1594,7 +1594,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     const SizedBox(height: 3),
                     Text(
                       entry.isDirectory
-                          ? _tr(context, 'Папка', 'Folder')
+                          ? '${_tr(context, 'Папка', 'Folder')}${entry.modifiedAt == null ? '' : '  •  ${_formatModifiedAt(context, entry.modifiedAt)}'}'
                           : '${_formatSize(context, entry.sizeBytes)}  •  ${_formatModifiedAt(context, entry.modifiedAt)}',
                       style: TextStyle(color: palette.muted, fontSize: 10),
                     ),
