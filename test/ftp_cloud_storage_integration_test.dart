@@ -361,4 +361,81 @@ void main() {
     }
   });
 
+  test('CloudStorageService testAndList uses the MLSD-backed FTP listing', () async {
+    final controlServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final commands = <String>[];
+    final serverDone = Completer<void>();
+    ServerSocket? passiveServer;
+
+    controlServer.listen((controlSocket) async {
+      try {
+        controlSocket.write('220 HomeCloud test FTP ready\r\n');
+        await controlSocket.flush();
+        await for (final command in utf8.decoder
+            .bind(controlSocket)
+            .transform(const LineSplitter())) {
+          commands.add(command);
+          if (command.startsWith('USER ')) {
+            controlSocket.write('331 Password required\r\n');
+          } else if (command.startsWith('PASS ')) {
+            controlSocket.write('230 Login successful\r\n');
+          } else if (command == 'EPSV') {
+            passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            controlSocket.write('229 Entering Extended Passive Mode (|||' +
+                passiveServer!.port.toString() + '|)\r\n');
+          } else if (command == 'MLSD /share') {
+            controlSocket.write('150 Opening MLSD data connection\r\n');
+            await controlSocket.flush();
+            final dataSocket = await passiveServer!.first.timeout(
+              const Duration(seconds: 5),
+            );
+            dataSocket.add(utf8.encode(
+              'type=file;size=5; hello.txt\r\n'
+              'type=dir; photos\r\n',
+            ));
+            await dataSocket.flush();
+            await dataSocket.close();
+            await passiveServer!.close();
+            controlSocket.write('226 MLSD complete\r\n');
+          } else if (command == 'QUIT') {
+            controlSocket.write('221 Goodbye\r\n');
+            await controlSocket.flush();
+            break;
+          } else {
+            controlSocket.write('502 Command not implemented\r\n');
+          }
+          await controlSocket.flush();
+        }
+        if (!serverDone.isCompleted) serverDone.complete();
+      } catch (error, stack) {
+        if (!serverDone.isCompleted) serverDone.completeError(error, stack);
+        controlSocket.destroy();
+      } finally {
+        await passiveServer?.close();
+      }
+    });
+
+    try {
+      final names = await CloudStorageService().testAndList(
+        CloudConnection(
+          protocol: CloudProtocol.ftp,
+          host: InternetAddress.loopbackIPv4.address,
+          port: controlServer.port,
+          username: 'home-user',
+          password: 'secret',
+          path: '/share',
+        ),
+      );
+
+      expect(names, ['hello.txt', 'photos']);
+      expect(commands, contains('MLSD /share'));
+      expect(commands, isNot(contains('SYST')));
+      expect(commands.last, 'QUIT');
+      await serverDone.future.timeout(const Duration(seconds: 5));
+    } finally {
+      await passiveServer?.close();
+      await controlServer.close();
+    }
+  });
+
 }

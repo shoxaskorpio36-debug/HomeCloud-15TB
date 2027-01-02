@@ -944,6 +944,10 @@ class CloudStorageService {
     if (c.protocol == CloudProtocol.ftps) {
       throw UnsupportedError('FTPS временно отключён: текущий FTP-клиент не проверяет сертификаты безопасно.');
     }
+    if (c.protocol == CloudProtocol.ftp) {
+      final entries = await listDirectory(c);
+      return entries.map((entry) => entry.name).toList(growable: false);
+    }
     switch (c.protocol) {
       case CloudProtocol.smb:
         if (c.path.trim().isEmpty) throw ArgumentError('Для SMB укажите имя общей папки (share)');
