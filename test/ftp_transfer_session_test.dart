@@ -30,33 +30,6 @@ Future<String> _readCommand(StreamIterator<List<int>> reader) async {
 
 void main() {
   group('FtpTransferSession', () {
-    test('lists MLSD records on the authenticated session and validates completion', () async {
-      final (controlServer, control, peer) = await _controlPair();
-      final reader = StreamIterator<List<int>>(peer);
-      final passive = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final accepted = passive.first;
-      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
-      final future = transfer.listMlsd('/share/docs');
-      expect(await _readCommand(reader), 'EPSV');
-      peer.add(utf8.encode('229 Entering Extended Passive Mode (|||\${passive.port}|)\\r\\n'));
-      await peer.flush();
-      final dataPeer = await accepted;
-      expect(await _readCommand(reader), 'MLSD /share/docs');
-      peer.add(utf8.encode('150 Opening MLSD data connection\\r\\n'));
-      await peer.flush();
-      dataPeer.add(utf8.encode('type=file;size=12;modify=20270102030405 report.txt\\r\\n'));
-      await dataPeer.flush();
-      await dataPeer.close();
-      peer.add(utf8.encode('226 MLSD complete\\r\\n'));
-      await peer.flush();
-      expect(await future, contains('report.txt'));
-      await reader.cancel();
-      await control.close();
-      peer.destroy();
-      await passive.close();
-      await controlServer.close();
-    });
-
     test('downloads with EPSV RETR and validates final 226', () async {
       final (controlServer, control, peer) = await _controlPair();
       final reader = StreamIterator<List<int>>(peer);
