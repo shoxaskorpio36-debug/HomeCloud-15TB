@@ -286,4 +286,79 @@ void main() {
     }
   });
 
+
+  test('CloudStorageService does not fall back when MLSD fails for a reason other than unsupported command', () async {
+    final controlServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final commands = <String>[];
+    final serverDone = Completer<void>();
+    ServerSocket? passiveServer;
+    Socket? dataSocket;
+
+    controlServer.listen((controlSocket) async {
+      try {
+        controlSocket.write('220 HomeCloud test FTP ready\r\n');
+        await controlSocket.flush();
+        await for (final command in utf8.decoder
+            .bind(controlSocket)
+            .transform(const LineSplitter())) {
+          commands.add(command);
+          if (command.startsWith('USER ')) {
+            controlSocket.write('331 Password required\r\n');
+          } else if (command.startsWith('PASS ')) {
+            controlSocket.write('230 Login successful\r\n');
+          } else if (command == 'EPSV') {
+            passiveServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            controlSocket.write('229 Entering Extended Passive Mode (|||' +
+                passiveServer!.port.toString() + '|)\r\n');
+          } else if (command == 'MLSD /share/private') {
+            dataSocket = await passiveServer!.first.timeout(
+              const Duration(seconds: 5),
+            );
+            controlSocket.write('550 Permission denied\r\n');
+          } else {
+            controlSocket.write('502 Command not implemented\r\n');
+          }
+          await controlSocket.flush();
+        }
+        if (!serverDone.isCompleted) serverDone.complete();
+      } catch (error, stack) {
+        if (!serverDone.isCompleted) serverDone.completeError(error, stack);
+        controlSocket.destroy();
+      } finally {
+        dataSocket?.destroy();
+        await passiveServer?.close();
+      }
+    });
+
+    try {
+      await expectLater(
+        CloudStorageService().listDirectory(
+          CloudConnection(
+            protocol: CloudProtocol.ftp,
+            host: InternetAddress.loopbackIPv4.address,
+            port: controlServer.port,
+            username: 'home-user',
+            password: 'secret',
+            path: '/share',
+          ),
+          directory: 'private',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(commands, contains('USER home-user'));
+      expect(commands, contains('PASS secret'));
+      expect(commands, contains('EPSV'));
+      expect(commands, contains('MLSD /share/private'));
+      expect(commands, isNot(contains('SYST')));
+      expect(commands, isNot(contains('TYPE I')));
+      expect(commands, hasLength(4));
+      await serverDone.future.timeout(const Duration(seconds: 5));
+    } finally {
+      dataSocket?.destroy();
+      await passiveServer?.close();
+      await controlServer.close();
+    }
+  });
+
 }
