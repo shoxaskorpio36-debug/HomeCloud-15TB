@@ -1291,6 +1291,19 @@ class _FileManagerPageState extends State<FileManagerPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
   }
 
+  String _formatModifiedAt(BuildContext context, DateTime? value) {
+    if (value == null) return _tr(context, 'Дата неизвестна', 'Date unavailable');
+    final date = value.toLocal();
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final year = date.year.toString().padLeft(4, '0');
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return Localizations.localeOf(context).languageCode == 'en'
+        ? '$month/$day/$year $hour:$minute'
+        : '$day.$month.$year $hour:$minute';
+  }
+
 
   void _openFolder(RemoteFileEntry entry) {
     if (showingCachedListing) {
@@ -1567,8 +1580,12 @@ class _FileManagerPageState extends State<FileManagerPage> {
                     Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 3),
-                    Text(entry.isDirectory ? _tr(context, 'Папка', 'Folder') : _formatSize(context, entry.sizeBytes),
-                      style: TextStyle(color: palette.muted, fontSize: 10)),
+                    Text(
+                      entry.isDirectory
+                          ? _tr(context, 'Папка', 'Folder')
+                          : '${_formatSize(context, entry.sizeBytes)}  •  ${_formatModifiedAt(context, entry.modifiedAt)}',
+                      style: TextStyle(color: palette.muted, fontSize: 10),
+                    ),
                   ])),
                   if (entry.isDirectory)
                     Icon(Icons.chevron_right_rounded, color: palette.muted)
