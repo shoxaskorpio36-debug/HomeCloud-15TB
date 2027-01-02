@@ -9,6 +9,8 @@ import 'services/resumable_download.dart';
 import 'services/streaming_sha256_hasher.dart';
 import 'services/transfer_control.dart';
 import 'services/ftp_transfer_session.dart';
+import 'services/ftp_mlsd_listing_session.dart';
+import 'services/ftp_directory_listing_parser.dart';
 
 enum CloudProtocol { smb, webdav, sftp, ftp, ftps }
 
@@ -838,20 +840,52 @@ class CloudStorageService {
         }
 
       case CloudProtocol.ftp:
-      case CloudProtocol.ftps:
-        final client = FTPConnect(
+        final remoteBase = c.path.trim().isEmpty ? '.' : c.path.trim();
+        final remoteDirectory = relativeDirectory.isEmpty
+            ? remoteBase
+            : remoteBase + '/' + relativeDirectory;
+        final session = await FtpTransferSession.connectAuthenticated(
+          host: c.host.trim(),
+          port: c.port,
+          username: c.username,
+          password: c.password,
+        ).timeout(const Duration(seconds: 30));
+        var useLegacyListing = false;
+        try {
+          final response = await FtpMlsdListingSession.list(
+            control: session.control,
+            controlHost: c.host.trim(),
+            directory: remoteDirectory == '.' ? '' : remoteDirectory,
+            replyTimeout: session.replyTimeout,
+            dataConnectTimeout: session.dataConnectTimeout,
+            idleTimeout: session.idleTimeout,
+          ).timeout(const Duration(seconds: 30));
+          final parsed = FtpDirectoryListingParser.parseMlsd(
+            response,
+            directory: relativeDirectory,
+          );
+          await session.control.quit().timeout(const Duration(seconds: 10));
+          return parsed;
+        } on FtpMlsdNotSupportedException {
+          // Fall back only when the server explicitly rejects MLSD.
+          useLegacyListing = true;
+          await session.control.quit().timeout(const Duration(seconds: 10));
+        } catch (_) {
+          await session.control.close();
+          rethrow;
+        } finally {
+          await session.control.close();
+        }
+        if (!useLegacyListing) {
+          throw StateError('FTP listing did not complete.');
+        }
+        final legacyClient = FTPConnect(
           c.host.trim(), port: c.port, user: c.username, pass: c.password,
-          showLog: false, timeout: 15,
-          securityType: c.protocol == CloudProtocol.ftps
-              ? SecurityType.ftps : SecurityType.ftp,
+          showLog: false, timeout: 15, securityType: SecurityType.ftp,
         );
         try {
-          await client.connect().timeout(const Duration(seconds: 20));
-          final remoteBase = c.path.trim().isEmpty ? '.' : c.path.trim();
-          final remoteDirectory = relativeDirectory.isEmpty
-              ? remoteBase
-              : remoteBase + '/' + relativeDirectory;
-          final entries = await client.listDirectoryContent(remoteDirectory)
+          await legacyClient.connect().timeout(const Duration(seconds: 20));
+          final entries = await legacyClient.listDirectoryContent(remoteDirectory)
               .timeout(const Duration(seconds: 20));
           return entries
               .where((e) => e.name != '.' && e.name != '..' &&
@@ -865,8 +899,13 @@ class CloudStorageService {
                   ))
               .toList(growable: false);
         } finally {
-          await client.disconnect();
+          await legacyClient.disconnect();
         }
+
+      case CloudProtocol.ftps:
+        throw UnsupportedError(
+          'FTPS временно отключён: строгая проверка сертификатов ещё не реализована.',
+        );
     }
   }
 
