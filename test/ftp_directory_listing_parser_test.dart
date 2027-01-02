@@ -57,7 +57,7 @@ void main() {
 
     test('ignores entries whose names contain control characters', () {
       final entries = FtpDirectoryListingParser.parseMlsd(
-        'type=file;size=1;bad\\tname.txt\\r\\n'
+        'type=file;size=1;bad\tname.txt\r\n'
         'type=file;size=2;valid.txt',
       );
       expect(entries.map((entry) => entry.name), ['valid.txt']);
