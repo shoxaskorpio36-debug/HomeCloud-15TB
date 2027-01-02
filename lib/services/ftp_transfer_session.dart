@@ -170,7 +170,7 @@ class FtpTransferSession {
     String requestedDirectory,
   ) {
     final matches = reply.lines
-        .map((line) => RegExp(r'^\s*FILE:\s*(.+)$', caseSensitive: false)
+        .map((line) => RegExp(r'^\s*(?:\d{3}\s+)?FILE:\s*(.+)$', caseSensitive: false)
             .firstMatch(line))
         .whereType<RegExpMatch>()
         .toList();
