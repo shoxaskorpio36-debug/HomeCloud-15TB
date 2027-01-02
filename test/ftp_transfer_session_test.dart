@@ -235,6 +235,23 @@ void main() {
       await server.close();
     });
 
+    test('rejects parent traversal in unique upload directory before network commands', () async {
+      final (server, control, peer) = await _controlPair();
+      final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
+
+      await expectLater(
+        transfer.uploadUnique(
+          directory: '/uploads/../outside',
+          source: Stream<List<int>>.empty(),
+        ),
+        throwsArgumentError,
+      );
+
+      await control.close();
+      peer.destroy();
+      await server.close();
+    });
+
     test('rejects invalid remote path before network commands', () async {
       final (server, control, peer) = await _controlPair();
       final transfer = FtpTransferSession(control: control, controlHost: '127.0.0.1');
